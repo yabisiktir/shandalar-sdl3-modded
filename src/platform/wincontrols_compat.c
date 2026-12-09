@@ -224,6 +224,16 @@ LRESULT shandalar_control_message(HWND window, UINT message, WPARAM wparam,
       *handled = TRUE;
       return state->check;
     }
+    if (message == BM_SETSTYLE) {
+      /* The low word is the button style (BS_*); the rest is kept. */
+      LONG window_style = GetWindowLongA(window, GWL_STYLE);
+      *handled = TRUE;
+      SetWindowLongA(window, GWL_STYLE,
+                     (window_style & ~0xffffL) | (LONG)(wparam & 0xffff));
+      if (lparam)
+        InvalidateRect(window, NULL, TRUE);
+      return 0;
+    }
     return 0;
   }
   if (SDL_strcasecmp(class_name, "EDIT") == 0 && message == EM_LIMITTEXT) {

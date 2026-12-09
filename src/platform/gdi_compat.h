@@ -497,6 +497,8 @@ void shandalar_dc_set_device_origin(HDC dc, int x, int y);
 const void *shandalar_dc_pixels(HDC dc, int *pitch);
 BOOL shandalar_dc_copy_rgba(HDC dc, uint32_t *pixels, int pitch_bytes);
 COLORREF shandalar_dc_resolve_color(HDC dc, COLORREF color);
+/* A solid brush's color; FALSE for NULL_BRUSH or anything not a brush. */
+BOOL shandalar_brush_color(HGDIOBJ brush, COLORREF *color);
 BOOL shandalar_dc_blit_argb8888(HDC dc, const uint32_t *pixels,
                                 int pitch_bytes, int width, int height);
 BOOL shandalar_dc_blit_bgra32(HDC dc, int dst_x, int dst_y,

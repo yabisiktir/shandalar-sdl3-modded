@@ -22,6 +22,10 @@ void shandalar_win32_imgui_set_menu_sprite(const void *encoded_sprite,
                                             const unsigned char *palette_bgra);
 void shandalar_win32_imgui_register_territory_menu(HWND territory);
 void shandalar_win32_imgui_unregister_territory_menu(HWND territory);
+/* Draw standard controls (buttons, check boxes, edits, combo boxes, list
+ * boxes, up-down) as classic Windows controls, colored through the parent's
+ * WM_CTLCOLOR* replies, instead of ImGui widgets. Off by default. */
+void shandalar_win32_imgui_set_classic_controls(int enabled);
 
 #ifdef __cplusplus
 }
