@@ -208,7 +208,11 @@ INT_PTR CALLBACK shell_screen_name_dialog_proc(HWND hwnd, UINT message, WPARAM w
         s.initial_rect->bottom - s.initial_rect->top, 1);
     g_screen_name_profile_changed = 0;
     g_screen_name_worker_running = 1;
+#ifndef MAGIC_SHELL_PORT
+    /* Polls ManaLink until the page closes; the port has neither ManaLink
+     * nor threads, and the controls it toggles are enabled above. */
     _beginthread(shell_screen_name_network_worker, 0, hwnd);
+#endif
     return FALSE;
 
   case WM_DESTROY:
