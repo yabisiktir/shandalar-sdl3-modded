@@ -526,6 +526,26 @@ INT_PTR CALLBACK shell_screen_name_dialog_proc(HWND hwnd, UINT message, WPARAM w
     return TRUE;
 
   case WM_SIZE:
+#ifdef MAGIC_SHELL_PORT
+    /* Manalink's ShellArt has the sphere labels where this page starts
+     * (World, Help and Player run into its left column); begin the page to
+     * their right and let the layout below fit the narrower area. */
+    {
+      RECT page_rect;
+      RECT shell_client;
+      int min_left;
+      GetWindowRect(hwnd, &page_rect);
+      MapWindowPoints(NULL, GetParent(hwnd), (LPPOINT)&page_rect, 2);
+      GetClientRect(GetParent(hwnd), &shell_client);
+      min_left = shell_client.right * 300 / 800;
+      if (page_rect.left < min_left && page_rect.right > min_left)
+      {
+        SetWindowPos(hwnd, NULL, min_left, page_rect.top, page_rect.right - min_left,
+                     page_rect.bottom - page_rect.top, SWP_NOZORDER | SWP_NOACTIVATE);
+        return TRUE;
+      }
+    }
+#endif
 
     s.control_count = 0;
     s.controls[s.control_count] = GetDlgItem(hwnd, 0x70c);

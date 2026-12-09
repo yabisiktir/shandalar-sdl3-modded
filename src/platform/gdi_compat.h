@@ -408,6 +408,7 @@ COLORREF GetTextColor(HDC dc);
 COLORREF SetBkColor(HDC dc, COLORREF color);
 COLORREF GetBkColor(HDC dc);
 int SetBkMode(HDC dc, int mode);
+int GetBkMode(HDC dc);
 int SetROP2(HDC dc, int mode);
 BOOL TextOutA(HDC dc, int x, int y, LPCSTR text, int length);
 BOOL ExtTextOutA(HDC dc, int x, int y, UINT options, const RECT *rect,

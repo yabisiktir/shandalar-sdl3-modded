@@ -575,6 +575,50 @@ void classic_text(ImDrawList *draw_list, ImVec2 position, ImU32 color, bool enab
   draw_list->AddText(position, color, text);
 }
 
+
+/* Underline the access key ("&Ante" -> A) of a single line drawn at
+ * position; text is the control's raw window text. */
+void classic_mnemonic(ImDrawList *draw_list, HWND window, ImVec2 position, ImU32 color)
+{
+  char raw[1024] = {};
+  char before[1024] = {};
+  size_t used = 0;
+  GetWindowTextA(window, raw, sizeof(raw));
+  for (const char *p = raw; *p && used + 1 < sizeof(before); ++p) {
+    if (*p != '&') {
+      before[used++] = *p;
+      continue;
+    }
+    if (p[1] == '&') {
+      before[used++] = '&';
+      ++p;
+      continue;
+    }
+    if (!p[1] || p[1] == '\n')
+      return;
+    before[used] = '\0';
+    const float x = position.x + ImGui::CalcTextSize(before).x;
+    const float width = ImGui::CalcTextSize(p + 1, p + 2).x;
+    const float y = position.y + ImGui::GetFontSize() - 1.0f;
+    draw_list->AddRectFilled(ImVec2(x, y), ImVec2(x + width, y + 1.0f), color);
+    return;
+  }
+}
+
+/* The dotted focus rectangle. */
+void classic_focus_rect(ImDrawList *draw_list, float left, float top, float right, float bottom)
+{
+  const ImU32 color = kClassicBlack;
+  for (float x = left; x < right; x += 2.0f) {
+    draw_list->AddRectFilled(ImVec2(x, top), ImVec2(x + 1.0f, top + 1.0f), color);
+    draw_list->AddRectFilled(ImVec2(x, bottom - 1.0f), ImVec2(x + 1.0f, bottom), color);
+  }
+  for (float y = top; y < bottom; y += 2.0f) {
+    draw_list->AddRectFilled(ImVec2(left, y), ImVec2(left + 1.0f, y + 1.0f), color);
+    draw_list->AddRectFilled(ImVec2(right - 1.0f, y), ImVec2(right, y + 1.0f), color);
+  }
+}
+
 const float kClassicGlyph = 13.0f;
 
 void classic_check_glyph(ImDrawList *draw_list, float left, float top, bool checked,
@@ -671,6 +715,8 @@ bool draw_classic_button(HWND window, const char *text, const RECT &rect, LONG s
         classic_fill(draw_list, label_x - 2.0f, top, label_right, top + text_size.y,
                      colors.background);
       classic_text(draw_list, ImVec2(label_x, top), colors.text, enabled, text);
+      classic_mnemonic(draw_list, window, ImVec2(label_x, top),
+                       enabled ? colors.text : kClassicShadow);
     }
     return true;
   }
@@ -695,8 +741,13 @@ bool draw_classic_button(HWND window, const char *text, const RECT &rect, LONG s
     else
       classic_radio_glyph(draw_list, glyph_left, glyph_top, checked, enabled && !pressed);
     draw_list->PushClipRect(ImVec2(left, top), ImVec2(right, bottom), true);
-    classic_text(draw_list, ImVec2(text_x, top + (height - text_size.y) * 0.5f), colors.text,
-                 enabled, text);
+    const ImVec2 text_pos(text_x, top + (height - text_size.y) * 0.5f);
+    classic_text(draw_list, text_pos, colors.text, enabled, text);
+    classic_mnemonic(draw_list, window, text_pos, enabled ? colors.text : kClassicShadow);
+    if (GetFocus() == window && text[0])
+      classic_focus_rect(draw_list, text_pos.x - 1.0f, text_pos.y - 1.0f,
+                         SDL_min(right, text_pos.x + text_size.x + 1.0f),
+                         text_pos.y + text_size.y + 1.0f);
     draw_list->PopClipRect();
     if (clicked && enabled) {
       if (type == BS_AUTOCHECKBOX)
@@ -721,10 +772,13 @@ bool draw_classic_button(HWND window, const char *text, const RECT &rect, LONG s
   classic_button_face(draw_list, face_left, face_top, face_right, face_bottom, pressed);
   const float shift = pressed ? 1.0f : 0.0f;
   draw_list->PushClipRect(ImVec2(left, top), ImVec2(right, bottom), true);
-  classic_text(draw_list,
-               ImVec2(left + (width - text_size.x) * 0.5f + shift,
-                      top + (height - text_size.y) * 0.5f + shift),
-               kClassicBlack, enabled, text);
+  const ImVec2 text_pos(left + (width - text_size.x) * 0.5f + shift,
+                        top + (height - text_size.y) * 0.5f + shift);
+  classic_text(draw_list, text_pos, kClassicBlack, enabled, text);
+  classic_mnemonic(draw_list, window, text_pos, enabled ? kClassicBlack : kClassicShadow);
+  if (GetFocus() == window)
+    classic_focus_rect(draw_list, face_left + 4.0f, face_top + 4.0f, face_right - 4.0f,
+                       face_bottom - 4.0f);
   draw_list->PopClipRect();
   if (clicked && enabled) {
     SetFocus(window);
@@ -790,6 +844,78 @@ bool draw_classic_edit(HWND window, char *text, size_t text_size, const RECT &re
   return true;
 }
 
+
+const float kClassicScrollbar = 16.0f;
+
+/* A Windows 95 vertical scroll bar for the current (scrolling) ImGui window,
+ * drawn at its right edge: arrow buttons that repeat while held, a page
+ * click on the track and a draggable thumb. */
+void classic_vscrollbar(float line_height)
+{
+  const ImVec2 window_pos = ImGui::GetWindowPos();
+  const ImVec2 window_size = ImGui::GetWindowSize();
+  const float max_scroll = ImGui::GetScrollMaxY();
+  if (max_scroll <= 0.0f)
+    return;
+  const float right = window_pos.x + window_size.x - ImGui::GetStyle().WindowBorderSize;
+  const float left = right - kClassicScrollbar;
+  const float top = window_pos.y + ImGui::GetStyle().WindowBorderSize;
+  const float bottom = window_pos.y + window_size.y - ImGui::GetStyle().WindowBorderSize;
+  const float arrow = SDL_min(kClassicScrollbar, (bottom - top) * 0.5f);
+  const float track_top = top + arrow;
+  const float track_bottom = bottom - arrow;
+  const float track = track_bottom - track_top;
+  const float view = bottom - top;
+  const float thumb_height = SDL_max(8.0f, track * view / (view + max_scroll));
+  float scroll = ImGui::GetScrollY();
+  const float thumb_top = track_top + (track - thumb_height) * scroll / max_scroll;
+  ImDrawList *draw_list = ImGui::GetWindowDrawList();
+  draw_list->PushClipRect(ImVec2(left, top), ImVec2(right, bottom), false);
+
+  /* Track: light gray, pressed part darker. */
+  classic_fill(draw_list, left, track_top, right, track_bottom, IM_COL32(224, 224, 224, 255));
+
+  ImGui::PushItemFlag(ImGuiItemFlags_ButtonRepeat, true);
+  ImGui::SetCursorScreenPos(ImVec2(left, top));
+  const bool up = ImGui::InvisibleButton("##sb-up", ImVec2(kClassicScrollbar, arrow));
+  const bool up_pressed = ImGui::IsItemActive() && ImGui::IsItemHovered();
+  ImGui::SetCursorScreenPos(ImVec2(left, track_bottom));
+  const bool down = ImGui::InvisibleButton("##sb-down", ImVec2(kClassicScrollbar, arrow));
+  const bool down_pressed = ImGui::IsItemActive() && ImGui::IsItemHovered();
+  ImGui::SetCursorScreenPos(ImVec2(left, track_top));
+  const bool page = ImGui::InvisibleButton("##sb-track", ImVec2(kClassicScrollbar, track));
+  ImGui::PopItemFlag();
+  ImGui::SetCursorScreenPos(ImVec2(left, thumb_top));
+  ImGui::SetNextItemAllowOverlap();
+  ImGui::InvisibleButton("##sb-thumb", ImVec2(kClassicScrollbar, thumb_height));
+  const bool dragging = ImGui::IsItemActive();
+
+  if (up)
+    scroll -= line_height;
+  if (down)
+    scroll += line_height;
+  if (page) {
+    const float mouse_y = ImGui::GetIO().MousePos.y;
+    scroll += mouse_y < thumb_top ? -view : view;
+  }
+  if (dragging && track > thumb_height)
+    scroll += ImGui::GetIO().MouseDelta.y * max_scroll / (track - thumb_height);
+  scroll = SDL_max(0.0f, SDL_min(max_scroll, scroll));
+  if (scroll != ImGui::GetScrollY())
+    ImGui::SetScrollY(scroll);
+
+  const float drawn_top = track_top + (track - thumb_height) * scroll / max_scroll;
+  classic_button_face(draw_list, left, drawn_top, right, drawn_top + thumb_height, false);
+  classic_button_face(draw_list, left, top, right, top + arrow, up_pressed);
+  classic_arrow(draw_list, (left + right) * 0.5f + (up_pressed ? 1.0f : 0.0f),
+                top + arrow * 0.5f + (up_pressed ? 1.0f : 0.0f), 3.5f, true, kClassicBlack);
+  classic_button_face(draw_list, left, track_bottom, right, bottom, down_pressed);
+  classic_arrow(draw_list, (left + right) * 0.5f + (down_pressed ? 1.0f : 0.0f),
+                track_bottom + arrow * 0.5f + (down_pressed ? 1.0f : 0.0f), 3.5f, false,
+                kClassicBlack);
+  draw_list->PopClipRect();
+}
+
 bool draw_classic_combo(HWND window, const RECT &rect, bool enabled)
 {
   ImDrawList *draw_list = ImGui::GetWindowDrawList();
@@ -843,10 +969,11 @@ bool draw_classic_combo(HWND window, const RECT &rect, bool enabled)
   ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, 0.0f);
   ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, 1.0f);
   ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, 0.0f));
-  if (ImGui::BeginPopup("##classic-combo-list")) {
+  if (ImGui::BeginPopup("##classic-combo-list", ImGuiWindowFlags_NoScrollbar)) {
     ImDrawList *list = ImGui::GetWindowDrawList();
     const bool appearing = ImGui::IsWindowAppearing();
-    const float item_width = ImGui::GetContentRegionAvail().x;
+    const bool scrolls = item_height * count + 2.0f > list_height;
+    const float item_width = ImGui::GetContentRegionAvail().x - (scrolls ? kClassicScrollbar : 0.0f);
     for (int i = 0; i < count; ++i) {
       char item[1024] = {};
       SendMessageA(window, CB_GETLBTEXT, i, (LPARAM)item);
@@ -868,6 +995,7 @@ bool draw_classic_combo(HWND window, const RECT &rect, bool enabled)
       }
       ImGui::PopID();
     }
+    classic_vscrollbar(item_height);
     ImGui::EndPopup();
   }
   ImGui::PopStyleVar(4);
@@ -894,12 +1022,14 @@ bool draw_classic_listbox(HWND window, const RECT &rect, LONG style, bool enable
   ImGui::PushStyleColor(ImGuiCol_ChildBg, IM_COL32(0, 0, 0, 0));
   ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, 0.0f));
   if (ImGui::BeginChild("##classic-list", ImVec2(right - left - inset * 2.0f,
-                                                 bottom - top - inset * 2.0f))) {
+                                                 bottom - top - inset * 2.0f),
+                        ImGuiChildFlags_None, ImGuiWindowFlags_NoScrollbar)) {
     ImDrawList *list = ImGui::GetWindowDrawList();
     const int count = static_cast<int>(SendMessageA(window, LB_GETCOUNT, 0, 0));
     const bool multiple = (style & LBS_MULTIPLESEL) != 0;
     const float item_height = ImGui::GetTextLineHeight() + 2.0f;
-    const float item_width = ImGui::GetContentRegionAvail().x;
+    const bool scrolls = item_height * count > bottom - top - inset * 2.0f;
+    const float item_width = ImGui::GetContentRegionAvail().x - (scrolls ? kClassicScrollbar : 0.0f);
     for (int i = 0; i < count; ++i) {
       char item[1024] = {};
       SendMessageA(window, LB_GETTEXT, i, (LPARAM)item);
@@ -925,6 +1055,7 @@ bool draw_classic_listbox(HWND window, const RECT &rect, LONG style, bool enable
       }
       ImGui::PopID();
     }
+    classic_vscrollbar(item_height);
   }
   ImGui::EndChild();
   ImGui::PopStyleVar();
@@ -973,8 +1104,104 @@ bool draw_classic_updown(HWND window, const RECT &rect, bool enabled)
   return true;
 }
 
+
+/* Static text: the parent's brush fills the control, OPAQUE text gets the
+ * background color behind it, and SS_SUNKEN / WS_EX_CLIENTEDGE add edges. */
+bool draw_classic_static(HWND window, const char *text, const RECT &rect, LONG style,
+                         bool enabled)
+{
+  const LONG type = style & 0x1fL;
+  ImDrawList *draw_list = ImGui::GetWindowDrawList();
+  float left = static_cast<float>(rect.left);
+  float top = static_cast<float>(rect.top);
+  float right = static_cast<float>(rect.right);
+  float bottom = static_cast<float>(rect.bottom);
+  /* Frames and filled rectangles (SS_BLACKRECT .. SS_WHITEFRAME). */
+  if (type >= 0x04 && type <= 0x09) {
+    static const ImU32 colors[] = {kClassicBlack, kClassicShadow, kClassicWhite};
+    const ImU32 color = colors[(type - 0x04) % 3];
+    if (type <= 0x06)
+      classic_fill(draw_list, left, top, right, bottom, color);
+    else
+      classic_frame(draw_list, left, top, right, bottom, color, color);
+    return true;
+  }
+  if (type == 0x03 || type == 0x0e || type == 0x0d || type == 0x0f)
+    return false; /* icons, bitmaps and owner-drawn statics */
+  if (draw_coin_flip_title(window, text, rect))
+    return true;
+  const LONG exstyle = GetWindowLongA(window, GWL_EXSTYLE);
+  if (exstyle & WS_EX_CLIENTEDGE) {
+    classic_sunken(draw_list, left, top, right, bottom);
+    left += 2.0f; top += 2.0f; right -= 2.0f; bottom -= 2.0f;
+  }
+  if (style & 0x1000L) { /* SS_SUNKEN */
+    classic_frame(draw_list, left, top, right, bottom, kClassicShadow, kClassicHighlight);
+    left += 1.0f; top += 1.0f; right -= 1.0f; bottom -= 1.0f;
+  }
+  HDC dc = shandalar_window_backing_dc(window);
+  HWND parent = GetParent(window);
+  ImU32 text_color = kClassicBlack;
+  bool opaque = false;
+  ImU32 text_background = kClassicFace;
+  if (dc && parent) {
+    SetTextColor(dc, RGB(0, 0, 0));
+    SetBkMode(dc, TRANSPARENT);
+    LRESULT brush = SendMessageA(parent, WM_CTLCOLORSTATIC, (WPARAM)dc, (LPARAM)window);
+    if (brush) {
+      COLORREF brush_color;
+      text_color = colorref_to_imu32(shandalar_dc_resolve_color(dc, GetTextColor(dc)));
+      if (shandalar_brush_color((HGDIOBJ)brush, &brush_color))
+        classic_fill(draw_list, left, top, right, bottom,
+                     colorref_to_imu32(shandalar_dc_resolve_color(dc, brush_color)));
+      opaque = GetBkMode(dc) == OPAQUE;
+      text_background = colorref_to_imu32(shandalar_dc_resolve_color(dc, GetBkColor(dc)));
+    }
+  }
+  RECT text_rect = {static_cast<LONG>(left), static_cast<LONG>(top), static_cast<LONG>(right),
+                    static_cast<LONG>(bottom)};
+  if (opaque && *text) {
+    const char *newline = strchr(text, '\n');
+    const ImVec2 size = ImGui::CalcTextSize(text, newline);
+    const float text_width = SDL_min(size.x, right - left);
+    float text_left = left;
+    if ((style & 0x1fL) == 0x01L)
+      text_left = left + (right - left - text_width) * 0.5f;
+    else if ((style & 0x1fL) == 0x02L)
+      text_left = right - text_width;
+    classic_fill(draw_list, text_left, top, text_left + text_width,
+                 SDL_min(bottom, top + ImGui::GetTextLineHeight()), text_background);
+  }
+  if (!enabled) {
+    RECT shadow_rect = text_rect;
+    OffsetRect(&shadow_rect, 1, 1);
+    draw_static_text(text, shadow_rect, style, kClassicHighlight);
+    text_color = kClassicShadow;
+  }
+  draw_static_text(text, text_rect, style, text_color);
+  if (!(style & 0x80L) && !strchr(text, '\n') &&
+      ImGui::CalcTextSize(text).x <= right - left) { /* not SS_NOPREFIX */
+    const float text_width = ImGui::CalcTextSize(text).x;
+    float text_left = left;
+    if ((style & 0x1fL) == 0x01L)
+      text_left = left + (right - left - text_width) * 0.5f;
+    else if ((style & 0x1fL) == 0x02L)
+      text_left = right - text_width;
+    classic_mnemonic(draw_list, window, ImVec2(text_left, top), text_color);
+  }
+  HWND click_proxy = static_click_proxy(window);
+  if (click_proxy) {
+    ImGui::SetCursorScreenPos(ImVec2(static_cast<float>(rect.left), static_cast<float>(rect.top)));
+    if (ImGui::InvisibleButton("##static-click-proxy",
+                               ImVec2(static_cast<float>(rect.right - rect.left),
+                                      static_cast<float>(rect.bottom - rect.top))))
+      SetFocus(click_proxy);
+  }
+  return true;
+}
+
 /* Returns false for controls the classic renderer leaves to the default
- * (ImGui) path: owner-drawn buttons and static text. */
+ * (ImGui) path: owner-drawn buttons and image statics. */
 bool draw_classic_control(HWND window, const char *class_name, char *text, size_t text_size,
                           const RECT &rect, LONG style)
 {
@@ -989,6 +1216,8 @@ bool draw_classic_control(HWND window, const char *class_name, char *text, size_
     return draw_classic_listbox(window, rect, style, enabled);
   if (SDL_strcasecmp(class_name, "msctls_updown32") == 0)
     return draw_classic_updown(window, rect, enabled);
+  if (SDL_strcasecmp(class_name, "STATIC") == 0)
+    return draw_classic_static(window, text, rect, style, enabled);
   return false;
 }
 

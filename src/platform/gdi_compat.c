@@ -1838,6 +1838,7 @@ COLORREF GetTextColor(HDC dc) { return dc ? dc->text_color : 0; }
 COLORREF GetBkColor(HDC dc) { return dc ? dc->background_color : 0; }
 COLORREF SetBkColor(HDC dc, COLORREF color) { COLORREF old = dc ? dc->background_color : 0; if (dc) dc->background_color = color; return old; }
 int SetBkMode(HDC dc, int mode) { int old = dc ? dc->background_mode : 0; if (dc) dc->background_mode = mode; return old; }
+int GetBkMode(HDC dc) { return dc ? dc->background_mode : 0; }
 int SetROP2(HDC dc, int mode) { (void)dc; return mode; }
 
 BOOL GetTextExtentPoint32A(HDC dc, LPCSTR text, int length, SIZE *size)
