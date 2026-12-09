@@ -88,8 +88,38 @@ HANDLE LoadImage(const char *path, HPALETTE palette, int unused_width,
      and ordinary images such as PNGs.  SDL_image sniffs the file contents, so
      try it before selecting the legacy decoder by extension. */
   SDL_IOStream *io = shandalar_open_file_io(path, "rb");
-  if (!io)
+  if (!io) {
+    /* Manalink 2022 ships some DuelArt (e.g. Terr_*, Life_*) only as .bmp
+       while the engine still requests .pic. Try the same name as BMP/PNG. */
+    const char *extension = strrchr(path, '.');
+    if (extension && SDL_strcasecmp(extension, ".pic") == 0) {
+      static const char *const alternatives[] = {".bmp", ".png"};
+      char alternative[1024];
+      size_t stem = (size_t)(extension - path);
+      size_t i;
+      for (i = 0; i < SDL_arraysize(alternatives); ++i) {
+        if (stem + strlen(alternatives[i]) >= sizeof(alternative))
+          break;
+        memcpy(alternative, path, stem);
+        strcpy(alternative + stem, alternatives[i]);
+        io = shandalar_open_file_io(alternative, "rb");
+        if (io) {
+          loaded = IMG_Load_IO(io, true);
+          if (!loaded && (io = shandalar_open_file_io(alternative, "rb")))
+            loaded = SDL_LoadBMP_IO(io, true);
+          if (loaded)
+            goto convert_surface;
+          /* Some of those .bmp files hold the proprietary PIC format. */
+          {
+            HBITMAP legacy = load_legacy_pic(alternative);
+            if (legacy)
+              return convert_legacy_bitmap(legacy, palette);
+          }
+        }
+      }
+    }
     return NULL;
+  }
   loaded = IMG_Load_IO(io, true);
   if (loaded)
     goto convert_surface;

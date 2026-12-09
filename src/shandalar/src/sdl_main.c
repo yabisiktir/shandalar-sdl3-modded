@@ -281,6 +281,103 @@ EM_ASYNC_JS(void, wait_next_frame, (), {
 });
 #endif
 
+/* Development aid, off unless set in the environment:
+ *   SHANDALAR_DEBUG_CAPTURE_DIR=dir  save the frame as dir/frame_NNNN.bmp
+ *                                    about once a second.
+ *   SHANDALAR_DEBUG_INPUT="ms:x,y;ms:key=N;..."  at ms after start, click at
+ *                                    game pixel (x,y) or press SDL keycode N. */
+static void debug_capture_frame(void)
+{
+  static const char *dir;
+  static int checked;
+  static Uint64 next_capture;
+  static int frame_number;
+  char path[1024];
+  SDL_Surface *surface;
+  Uint64 now;
+  if (!checked) {
+    dir = SDL_getenv("SHANDALAR_DEBUG_CAPTURE_DIR");
+    checked = 1;
+  }
+  if (!dir || !dir[0])
+    return;
+  now = SDL_GetTicks();
+  if (now < next_capture)
+    return;
+  next_capture = now + 1000;
+  surface = SDL_RenderReadPixels(g_renderer, NULL);
+  if (!surface) {
+    SDL_Log("debug capture failed: %s", SDL_GetError());
+    return;
+  }
+  SDL_snprintf(path, sizeof(path), "%s/frame_%04d.bmp", dir, frame_number++);
+  SDL_SaveBMP(surface, path);
+  SDL_DestroySurface(surface);
+}
+
+void shandalar_win32_imgui_set_debug_mouse(float logical_x, float logical_y);
+
+static void debug_inject_input(void)
+{
+  static const char *script;
+  static int checked;
+  Uint64 now = SDL_GetTicks();
+  if (!checked) {
+    script = SDL_getenv("SHANDALAR_DEBUG_INPUT");
+    checked = 1;
+  }
+  while (script && *script) {
+    char *end;
+    long at = SDL_strtol(script, &end, 10);
+    SDL_Event event;
+    if (end == script || *end != ':') {
+      script = NULL;
+      break;
+    }
+    if ((Uint64)at > now)
+      break;
+    script = end + 1;
+    SDL_zero(event);
+    if (SDL_strncmp(script, "key=", 4) == 0) {
+      SDL_Keycode key = (SDL_Keycode)SDL_strtol(script + 4, &end, 10);
+      event.type = SDL_EVENT_KEY_DOWN;
+      event.key.windowID = SDL_GetWindowID(g_window);
+      event.key.key = key;
+      event.key.scancode = SDL_GetScancodeFromKey(key, NULL);
+      event.key.down = true;
+      SDL_PushEvent(&event);
+      event.type = SDL_EVENT_KEY_UP;
+      event.key.down = false;
+      SDL_PushEvent(&event);
+    } else {
+      float x = (float)SDL_strtol(script, &end, 10);
+      float y = (float)SDL_strtol(end + 1, &end, 10);
+      shandalar_win32_imgui_set_debug_mouse(x, y);
+      SDL_RenderCoordinatesToWindow(g_renderer, x, y, &x, &y);
+      event.type = SDL_EVENT_MOUSE_MOTION;
+      event.motion.windowID = SDL_GetWindowID(g_window);
+      event.motion.x = x;
+      event.motion.y = y;
+      SDL_PushEvent(&event);
+      SDL_zero(event);
+      event.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+      event.button.windowID = SDL_GetWindowID(g_window);
+      event.button.button = SDL_BUTTON_LEFT;
+      event.button.down = true;
+      event.button.clicks = 1;
+      event.button.x = x;
+      event.button.y = y;
+      SDL_PushEvent(&event);
+      event.type = SDL_EVENT_MOUSE_BUTTON_UP;
+      event.button.down = false;
+      SDL_PushEvent(&event);
+    }
+    script = SDL_strchr(script, ';');
+    if (script)
+      ++script;
+  }
+}
+
 static BOOL pump_facemaker_ui(BOOL wait)
 {
   SDL_Event event;
@@ -342,6 +439,7 @@ static BOOL pump_deckbuilder_ui(BOOL wait)
 static BOOL pump_duel_ui(BOOL wait)
 {
   SDL_Event event;
+  debug_inject_input();
   while (SDL_PollEvent(&event))
   {
     shandalar_win32_imgui_process_event(g_renderer, &event);
@@ -358,6 +456,7 @@ static BOOL pump_duel_ui(BOOL wait)
   shandalar_win32_imgui_begin_frame();
   shandalar_win32_imgui_present(g_renderer);
   shandalar_win32_imgui_render(g_renderer);
+  debug_capture_frame();
   SDL_RenderPresent(g_renderer);
 
 #ifdef __EMSCRIPTEN__
@@ -424,6 +523,7 @@ static void present_frame(void)
     if (!keep_open)
       g_dialog_draw = NULL;
   }
+  debug_capture_frame();
   SDL_RenderPresent(g_renderer);
 }
 
@@ -539,6 +639,7 @@ void shandalar_host_end_duel(void)
 void shandalar_host_pump(void)
 {
   SDL_Event event;
+  debug_inject_input();
   float x;
   float y;
   // Held arrow state (arrows + numpad 2/4/6/8) for diagonal chording.
@@ -763,6 +864,20 @@ static BOOL pump_shandalar_win32_ui(BOOL wait)
   return TRUE;
 }
 
+SDL_Window *shandalar_host_sdl_window(void)
+{
+  return g_window;
+}
+
+SDL_Renderer *shandalar_host_sdl_renderer(void)
+{
+  return g_renderer;
+}
+
+#ifdef SHANDALAR_STANDALONE_DUEL
+int magic_shell_port_main(HINSTANCE instance, int show, int argc, char **argv);
+#endif
+
 int main(int argc, char **argv)
 {
   char cmd_line[1] = "";
@@ -777,6 +892,11 @@ int main(int argc, char **argv)
 #ifdef __EMSCRIPTEN__
   asset_root = argc > 1 ? argv[1] : "/assets";
 #endif
+#ifdef SHANDALAR_STANDALONE_DUEL
+  /* Magic.exe options like /start may come first; then use the default root. */
+  if (argc > 1 && argv[1][0] == '/' && SDL_strlen(argv[1]) < 8)
+    asset_root = SHANDALAR_NATIVE_ASSET_ROOT;
+#endif
   SDL_SetHint(SDL_HINT_APP_ID, "shandalar");
   if (!SDL_Init(SDL_INIT_VIDEO))
     return 1;
@@ -787,7 +907,11 @@ int main(int argc, char **argv)
 #endif
   global_screen_width = 0x400;
   global_screen_height = 0x300;
+#ifdef SHANDALAR_STANDALONE_DUEL
+  if (!SDL_CreateWindowAndRenderer("Magic: The Gathering", global_screen_width,
+#else
   if (!SDL_CreateWindowAndRenderer("Magic: Shandalar", global_screen_width,
+#endif
                                    global_screen_height, SDL_WINDOW_RESIZABLE,
                                    &g_window, &g_renderer))
     return 1;
@@ -805,7 +929,12 @@ int main(int argc, char **argv)
   statwin_set_renderer(g_renderer);
   SDL_StartTextInput(g_window);
   shandalar_win32_set_pump_proc(pump_shandalar_win32_ui);
+#ifdef SHANDALAR_STANDALONE_DUEL
+  (void)cmd_line;
+  result = magic_shell_port_main((HINSTANCE)1, SW_SHOW, argc, argv);
+#else
   result = WinMain((HINSTANCE)1, (HINSTANCE)0, cmd_line, SW_SHOW);
+#endif
   shandalar_win32_set_pump_proc(NULL);
   ShutdownGraphicsSystem();
   shandalar_win32_reset();

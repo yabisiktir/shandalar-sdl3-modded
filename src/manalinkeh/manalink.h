@@ -7,7 +7,7 @@
 #include <stdarg.h>
 
 #include "defs.h"
-#ifdef __EMSCRIPTEN__
+#ifndef _WIN32
 #include <strings.h>
 #define _stricmp strcasecmp
 #define _strnicmp strncasecmp

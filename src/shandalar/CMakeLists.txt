@@ -282,6 +282,92 @@ endif()
 
 install(TARGETS shandalar RUNTIME DESTINATION .)
 
+# Magic Duel: Magic.exe's original shell (start screen, Solo Duel, Gauntlet,
+# Sealed Deck, screen names) on the same duel engine, without the adventure.
+include("${SHANDALAR_SRC_ROOT}/magic/shell_sources.cmake")
+add_executable(magic-duel
+  src/sdl_main.c
+  src/magic_shell_host.c
+  ../deckdll/src/checks.c
+  ${SHANDALAR_MAGIC_SHELL_SOURCES}
+  ../magic/src/magic_shell_port.c
+  ../magic/src/magic_shell_resources.c
+)
+target_compile_definitions(magic-duel PRIVATE SHANDALAR_STANDALONE_DUEL MAGIC_SHELL_PORT)
+target_link_libraries(magic-duel PRIVATE shandalar_duel_engine)
+target_include_directories(magic-duel PRIVATE
+  "${SHANDALAR_SRC_ROOT}/magic/src"
+  "${SHANDALAR_SRC_ROOT}/magic/shell_compat")
+set(magic_shell_port_sources
+  ${SHANDALAR_MAGIC_SHELL_SOURCES}
+  ../magic/src/magic_shell_port.c
+  ../magic/src/magic_shell_resources.c
+)
+if(MSVC)
+  set_source_files_properties(${magic_shell_port_sources} PROPERTIES COMPILE_OPTIONS
+    "/FI${SHANDALAR_SRC_ROOT}/manalinkeh/mok_manalink_redirects.h;/FI${SHANDALAR_SRC_ROOT}/magic/src/magic_shell_port.h")
+else()
+  set_source_files_properties(${magic_shell_port_sources} PROPERTIES COMPILE_OPTIONS
+    "-include;${SHANDALAR_SRC_ROOT}/manalinkeh/mok_manalink_redirects.h;-include;${SHANDALAR_SRC_ROOT}/magic/src/magic_shell_port.h")
+  target_compile_options(magic-duel PRIVATE "$<$<COMPILE_LANGUAGE:C>:SHELL:-include platform/legacy_io.h>")
+endif()
+if(WIN32 AND NOT EMSCRIPTEN)
+  set_target_properties(magic-duel PROPERTIES WIN32_EXECUTABLE "$<NOT:$<CONFIG:Debug>>")
+  if(MSVC)
+    target_link_options(magic-duel PRIVATE /ENTRY:mainCRTStartup /OPT:REF)
+  else()
+    target_link_options(magic-duel PRIVATE "-Wl,--entry,mainCRTStartup")
+  endif()
+endif()
+if(EMSCRIPTEN)
+  set_target_properties(magic-duel PROPERTIES EXCLUDE_FROM_ALL TRUE)
+endif()
+install(TARGETS magic-duel RUNTIME DESTINATION .)
+
+if(APPLE AND NOT EMSCRIPTEN)
+  # NAME.app: the binary plus a launcher that chooses the game data and keeps
+  # saves in ~/Library/Application Support/Shandalar.
+  function(shandalar_add_macos_app target app_name launcher bundle_id)
+    set(app_dir "${CMAKE_CURRENT_BINARY_DIR}/${app_name}.app")
+    set(work_dir "${CMAKE_CURRENT_BINARY_DIR}/macos_apps/${target}")
+    set(SHANDALAR_APP_NAME "${app_name}")
+    set(SHANDALAR_APP_LAUNCHER "${launcher}")
+    set(SHANDALAR_APP_BINARY "${launcher}-bin")
+    set(SHANDALAR_APP_BUNDLE_ID "${bundle_id}")
+    configure_file(macos/Info.plist.in "${work_dir}/Info.plist" @ONLY)
+    configure_file(macos/launcher.sh.in "${work_dir}/${launcher}"
+      @ONLY FILE_PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE
+      GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
+    set(icon_png "${work_dir}/shandalar.png")
+    set(icon_icns "${work_dir}/shandalar.icns")
+    add_custom_command(OUTPUT "${icon_png}" "${icon_icns}"
+      COMMAND sips -s format png "${CMAKE_CURRENT_SOURCE_DIR}/shandalar.ico" --out "${icon_png}"
+      COMMAND sips -z 256 256 "${icon_png}" --out "${work_dir}/shandalar-256.png"
+      COMMAND sips -s format icns "${work_dir}/shandalar-256.png" --out "${icon_icns}"
+      DEPENDS shandalar.ico
+      VERBATIM
+    )
+    add_custom_target(${target}_app ALL
+      COMMAND "${CMAKE_COMMAND}" -E make_directory
+              "${app_dir}/Contents/MacOS" "${app_dir}/Contents/Resources"
+      COMMAND "${CMAKE_COMMAND}" -E copy "${work_dir}/Info.plist" "${app_dir}/Contents/Info.plist"
+      # The launcher and binary need distinct names: APFS ignores case.
+      COMMAND "${CMAKE_COMMAND}" -E copy "${work_dir}/${launcher}"
+              "${app_dir}/Contents/MacOS/${launcher}"
+      COMMAND "${CMAKE_COMMAND}" -E copy "$<TARGET_FILE:${target}>"
+              "${app_dir}/Contents/MacOS/${launcher}-bin"
+      COMMAND "${CMAKE_COMMAND}" -E copy "${icon_png}" "${icon_icns}" "${app_dir}/Contents/Resources/"
+      DEPENDS ${target} "${icon_png}" "${icon_icns}" "${work_dir}/Info.plist" "${work_dir}/${launcher}"
+      BYPRODUCTS "${app_dir}/Contents/MacOS/${launcher}-bin"
+      COMMENT "Assembling ${app_name}.app"
+      VERBATIM
+    )
+    install(DIRECTORY "${app_dir}" DESTINATION . USE_SOURCE_PERMISSIONS)
+  endfunction()
+  shandalar_add_macos_app(shandalar "Shandalar" Shandalar dev.shandalar.shandalar)
+  shandalar_add_macos_app(magic-duel "Magic Duel" MagicDuel dev.shandalar.magic-duel)
+endif()
+
 if(SHANDALAR_BUILD_TESTS AND SHANDALAR_BUILD_DUEL_TESTS)
   add_subdirectory(../magic/tests/duel "${CMAKE_CURRENT_BINARY_DIR}/duel_tests")
 endif()

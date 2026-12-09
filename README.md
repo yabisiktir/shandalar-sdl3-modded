@@ -16,6 +16,7 @@ Batch files are available for building the currently tested toolchains.  They ex
 * `clang64.bat` Builds a monolithic x86-64 .exe using LLVM and MSVC's STL.
 * `msvc64.bat` Builds a monolithic x86-64 .exe using Visual Studio 2026.
 * `emscripten.bat` Builds a 32bit WebAssembly binary.  This is batteries-not-included, so a harness is needed to also serve assets properly.  Currently requires `emsdk_env.bat` to be ran in advance.
+* `build-macos.sh` Builds `Shandalar.app` and `Magic Duel.app` (Apple Silicon or Intel) in the repository root.  Uses game data from `../Manalink` by default (set `SHANDALAR_ASSET_DIR`, or pass `--bundle-assets` to copy it into the apps).  Requires the Xcode command line tools, CMake 3.24+, Ninja and Python 3.
 
 ## License
 
