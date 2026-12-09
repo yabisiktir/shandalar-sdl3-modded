@@ -28,6 +28,9 @@ void shell_layout_screen_name_dialog(HWND hwnd)
     int line_height;
     int spacing;
   } s;
+#ifdef MAGIC_SHELL_PORT
+  int form_bottom = 0;
+#endif
   GetClientRect(hwnd, &s.client_rect);
   s.client_rect.left += 0x14;
   s.client_rect.right += -0x14;
@@ -111,6 +114,9 @@ void shell_layout_screen_name_dialog(HWND hwnd)
   s.control = GetDlgItem(hwnd, 0x6f1);
   SetWindowPos(s.control, NULL, s.x, s.y, s.control_width, s.edit_height * 2, 4);
   s.y += s.edit_height * 2 + s.line_height + 2;
+#ifdef MAGIC_SHELL_PORT
+  form_bottom = s.y;
+#endif
   s.control = GetDlgItem(hwnd, 0x741);
   GetWindowRect(GetDlgItem(hwnd, 0x741), &s.control_rect);
   MapWindowPoints(NULL, hwnd, (LPPOINT)&s.control_rect, 2);
@@ -149,6 +155,12 @@ void shell_layout_screen_name_dialog(HWND hwnd)
   MapWindowPoints(NULL, hwnd, (LPPOINT)&s.control_rect, 2);
   SetWindowPos(s.control, NULL, s.portrait_rect.left, s.y, s.control_width, s.control_height, 4);
   s.y += s.edit_height * 2;
+#ifdef MAGIC_SHELL_PORT
+  /* In a narrower page the portrait is smaller; keep the stats below the
+   * Quote box instead of over it. */
+  if (s.y < form_bottom)
+    s.y = form_bottom;
+#endif
   s.x = 0;
   s.control = GetDlgItem(hwnd, 0x73a);
   GetWindowTextA(s.control, s.label_text, 100);

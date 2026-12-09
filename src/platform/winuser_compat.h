@@ -233,6 +233,9 @@ typedef struct tagMINMAXINFO {
 #define GWL_ID (-12)
 #define GWL_STYLE (-16)
 #define GWL_EXSTYLE (-20)
+#ifndef WS_EX_CLIENTEDGE
+#define WS_EX_CLIENTEDGE 0x00000200L
+#endif
 #define GWL_USERDATA (-21)
 #define GCL_HBRBACKGROUND (-10)
 #define DWL_MSGRESULT 0
