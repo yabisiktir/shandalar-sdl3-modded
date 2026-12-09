@@ -243,6 +243,11 @@ LRESULT shandalar_control_message(HWND window, UINT message, WPARAM wparam,
   }
   if (!is_list && !is_combo)
     return 0;
+  /* A list box ignores combo-box messages (CB_*, 0x140-0x15f) as on
+   * Windows; Magic.exe's deck lists send CB_ADDSTRING to GetDlgItem(hwnd, 0),
+   * which is its temporary LB_DIR list box. */
+  if (is_list && message >= 0x0140 && message <= 0x015f)
+    return 0;
 
   state = get_state(window, TRUE);
   switch (message) {
