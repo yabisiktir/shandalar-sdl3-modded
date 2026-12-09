@@ -16,6 +16,7 @@
 #include "magic/src/global_state.h"
 #include "magic/src/shared_startup.h"
 #include "deckdll/src/magsnd.h"
+#include "platform/winuser_imgui_bridge.h"
 
 extern char global_base_directory[0x105];
 void set_global_base_directory(char *path);
@@ -75,6 +76,8 @@ int magic_shell_port_main(HINSTANCE instance, int show, int argc, char **argv)
   /* The shell, like the duel, is made of Win32 windows: present them with the
    * duel's UI host for the whole session. */
   shandalar_host_begin_duel();
+  /* Magic.exe's screens expect the classic Windows controls. */
+  shandalar_win32_imgui_set_classic_controls(1);
   result = magic_shell_WinMain(instance, NULL, command_line, show);
   shandalar_host_end_duel();
   return result;

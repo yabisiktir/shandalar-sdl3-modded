@@ -2766,6 +2766,15 @@ BOOL shandalar_dc_copy_rgba(HDC dc, uint32_t *pixels, int pitch_bytes)
   return TRUE;
 }
 
+BOOL shandalar_brush_color(HGDIOBJ brush, COLORREF *color)
+{
+  const PaintObject *paint = (const PaintObject *)brush;
+  if (!paint || !color || paint->header.kind != OBJECT_BRUSH || paint->is_null)
+    return FALSE;
+  *color = paint->color;
+  return TRUE;
+}
+
 COLORREF shandalar_dc_resolve_color(HDC dc, COLORREF color)
 {
   return resolve_color(dc, color);
