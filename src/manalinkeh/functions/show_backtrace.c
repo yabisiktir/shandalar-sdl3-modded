@@ -4,7 +4,7 @@
 #include <stdarg.h>
 #include "magic/src/duel_host.h"
 
-#ifndef __EMSCRIPTEN__
+#if defined(_WIN32)
 #include <windows.h>
 
 #ifndef CaptureStackBackTrace
@@ -13,6 +13,10 @@ unsigned short WINAPI RtlCaptureStackBackTrace(DWORD FramesToSkip, DWORD FramesT
                                              void **BackTrace, DWORD *BackTraceHash);
 #  define CaptureStackBackTrace RtlCaptureStackBackTrace
 #endif
+#elif !defined(__EMSCRIPTEN__)
+/* macOS and Linux: libc's backtrace() replaces the Win32 capture call. */
+#include <execinfo.h>
+#define CaptureStackBackTrace(skip, count, frames, hash) backtrace((frames), (count))
 #endif
 
 void popup(const char* title, const char* fmt, ...);
@@ -44,8 +48,10 @@ show_backtrace(const char* title, const char* header)
 #endif
 
   FILE* f = fopen("dump.dmp", "w");
-  fprintf(f, "%s\n%s", title, buf);
-  fclose(f);
+  if (f) {
+    fprintf(f, "%s\n%s", title, buf);
+    fclose(f);
+  }
 
   p += sprintf(p, "\n"
 			   "This information has been included in a file\n"

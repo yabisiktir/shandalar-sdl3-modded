@@ -1080,6 +1080,19 @@ extern "C" int shandalar_win32_imgui_process_event(SDL_Renderer *renderer,
   return 1;
 }
 
+/* Scripted input (SHANDALAR_DEBUG_INPUT) moves this pointer instead of the
+ * real cursor; see sdl_main.c. */
+static bool g_debug_mouse_active;
+static float g_debug_mouse_x;
+static float g_debug_mouse_y;
+
+extern "C" void shandalar_win32_imgui_set_debug_mouse(float logical_x, float logical_y)
+{
+  g_debug_mouse_active = true;
+  g_debug_mouse_x = logical_x;
+  g_debug_mouse_y = logical_y;
+}
+
 extern "C" void shandalar_win32_imgui_begin_frame(void)
 {
   float window_x;
@@ -1094,8 +1107,10 @@ extern "C" void shandalar_win32_imgui_begin_frame(void)
   ImGui::GetIO().DisplaySize = ImVec2(static_cast<float>(rect.right),
                                       static_cast<float>(rect.bottom));
   SDL_GetMouseState(&window_x, &window_y);
-  if (SDL_RenderCoordinatesFromWindow(g_renderer, window_x, window_y,
-                                      &logical_x, &logical_y))
+  if (g_debug_mouse_active)
+    ImGui::GetIO().AddMousePosEvent(g_debug_mouse_x, g_debug_mouse_y);
+  else if (SDL_RenderCoordinatesFromWindow(g_renderer, window_x, window_y,
+                                           &logical_x, &logical_y))
     ImGui::GetIO().AddMousePosEvent(logical_x, logical_y);
   ImGui::NewFrame();
 }

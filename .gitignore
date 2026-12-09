@@ -31,6 +31,8 @@ out/
 /AppDir/
 /tools-appimage/
 /*.AppImage
+/Shandalar.app/
+/Magic Duel.app/
 /Shandalar-x86_64.AppImage.previous.*
 
 # Generated test audit reports

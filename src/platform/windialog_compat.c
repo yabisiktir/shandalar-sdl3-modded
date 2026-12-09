@@ -10,9 +10,22 @@ typedef struct DialogState {
   DLGPROC proc;
   INT_PTR result;
   BOOL ended;
+  BOOL modeless;
 } DialogState;
 
 static DialogState *g_dialogs;
+
+static void free_modeless_dialog(DialogState *state)
+{
+  DialogState **link;
+  for (link = &g_dialogs; *link; link = &(*link)->next) {
+    if (*link == state) {
+      *link = state->next;
+      free(state);
+      return;
+    }
+  }
+}
 
 typedef struct DialogFactoryRegistration {
   struct DialogFactoryRegistration *next;
@@ -21,6 +34,56 @@ typedef struct DialogFactoryRegistration {
 } DialogFactoryRegistration;
 
 static DialogFactoryRegistration *g_factories;
+
+/* In-memory templates registered by name or ordinal, the equivalent of the
+ * DIALOG resources of an original .rc file. */
+typedef struct DialogTemplateRegistration {
+  struct DialogTemplateRegistration *next;
+  char name[64];
+  UINT resource_id;
+  const DLGTEMPLATE *templ;
+} DialogTemplateRegistration;
+
+static DialogTemplateRegistration *g_templates;
+
+static BOOL is_resource_ordinal(LPCSTR name)
+{
+  return ((uintptr_t)name >> 16) == 0;
+}
+
+static const DLGTEMPLATE *find_dialog_template(LPCSTR template_name)
+{
+  DialogTemplateRegistration *registration;
+  for (registration = g_templates; registration; registration = registration->next) {
+    if (is_resource_ordinal(template_name)) {
+      if (!registration->name[0] &&
+          registration->resource_id == ((UINT)(uintptr_t)template_name & 0xffffu))
+        return registration->templ;
+    } else if (registration->name[0] &&
+               SDL_strcasecmp(registration->name, template_name) == 0) {
+      return registration->templ;
+    }
+  }
+  return NULL;
+}
+
+BOOL shandalar_win32_register_dialog_template(LPCSTR template_name, const DLGTEMPLATE *templ)
+{
+  DialogTemplateRegistration *registration;
+  if (!templ)
+    return FALSE;
+  registration = (DialogTemplateRegistration *)calloc(1, sizeof(*registration));
+  if (!registration)
+    return FALSE;
+  if (is_resource_ordinal(template_name))
+    registration->resource_id = (UINT)(uintptr_t)template_name & 0xffffu;
+  else
+    snprintf(registration->name, sizeof(registration->name), "%s", template_name);
+  registration->templ = templ;
+  registration->next = g_templates;
+  g_templates = registration;
+  return TRUE;
+}
 
 static BOOL is_descendant_or_self(HWND window, HWND ancestor)
 {
@@ -101,6 +164,19 @@ static LRESULT CALLBACK dialog_window_proc(HWND window, UINT message, WPARAM wpa
   for (state = g_dialogs; state; state = state->next) {
     if (state->window == window) {
       LRESULT result = state->proc ? state->proc(window, message, wparam, lparam) : 0;
+      if (state->modeless) {
+        if (message == WM_NCDESTROY)
+          free_modeless_dialog(state);
+        else if (message == WM_CLOSE && state->proc)
+          return result;
+        if (message == WM_CTLCOLORDLG || message == WM_CTLCOLORSTATIC ||
+            message == WM_CTLCOLORBTN || message == WM_CTLCOLOREDIT ||
+            message == WM_CTLCOLORLISTBOX)
+          return result;
+        if (result)
+          return result;
+        break;
+      }
       if (message == WM_CLOSE && !state->ended) {
         if (state->proc)
           state->proc(window, WM_COMMAND, MAKEWPARAM(IDCANCEL, BN_CLICKED), 0);
@@ -124,8 +200,7 @@ static LRESULT CALLBACK dialog_window_proc(HWND window, UINT message, WPARAM wpa
   return DefWindowProcA(window, message, wparam, lparam);
 }
 
-HWND shandalar_win32_create_dialog(HINSTANCE instance, HWND parent, LPCSTR title,
-                                   int x, int y, int width, int height)
+static void register_dialog_class(HINSTANCE instance)
 {
   WNDCLASSA window_class;
   memset(&window_class, 0, sizeof(window_class));
@@ -134,6 +209,12 @@ HWND shandalar_win32_create_dialog(HINSTANCE instance, HWND parent, LPCSTR title
   window_class.lpszClassName = "#32770";
   window_class.hInstance = instance;
   RegisterClassA(&window_class);
+}
+
+HWND shandalar_win32_create_dialog(HINSTANCE instance, HWND parent, LPCSTR title,
+                                   int x, int y, int width, int height)
+{
+  register_dialog_class(instance);
   return CreateWindowExA(0, "#32770", title ? title : "", WS_POPUP | WS_CAPTION,
                          x, y, width, height, parent, NULL, instance, NULL);
 }
@@ -174,7 +255,16 @@ static INT_PTR run_modal_dialog(HWND window, HWND parent, DLGPROC dialog_proc, L
     EnableWindow(parent, TRUE);
     SetFocus(parent);
   }
-  g_dialogs = state.next;
+  {
+    /* Modeless dialogs created meanwhile sit above this entry: unlink it. */
+    DialogState **link;
+    for (link = &g_dialogs; *link; link = &(*link)->next) {
+      if (*link == &state) {
+        *link = state.next;
+        break;
+      }
+    }
+  }
   return state.result;
 }
 
@@ -191,8 +281,12 @@ INT_PTR DialogBoxParamA(HINSTANCE instance, LPCSTR template_name, HWND parent,
       break;
     }
   }
-  if (!window)
+  if (!window) {
+    const DLGTEMPLATE *templ = find_dialog_template(template_name);
+    if (templ)
+      return DialogBoxIndirectParamA(instance, templ, parent, dialog_proc, init_param);
     window = shandalar_win32_create_dialog(instance, parent, "", 100, 100, 320, 200);
+  }
   return run_modal_dialog(window, parent, dialog_proc, init_param);
 }
 
@@ -211,7 +305,12 @@ BOOL EndDialog(HWND dialog, INT_PTR result)
 
 HWND shandalar_win32_active_dialog(void)
 {
-  return g_dialogs && IsWindow(g_dialogs->window) ? g_dialogs->window : NULL;
+  DialogState *state;
+  /* Only modal dialogs block input to other windows. */
+  for (state = g_dialogs; state; state = state->next)
+    if (!state->modeless)
+      return IsWindow(state->window) ? state->window : NULL;
+  return NULL;
 }
 
 LRESULT SendDlgItemMessageA(HWND dialog, int id, UINT message, WPARAM wparam, LPARAM lparam)
@@ -334,14 +433,20 @@ static const WORD *dialog_string(const WORD *p, char *text, size_t capacity, WOR
   text[n] = 0;
   return p + 1;
 }
-INT_PTR DialogBoxIndirectParamA(HINSTANCE instance, LPCDLGTEMPLATE templ, HWND parent,
-                                DLGPROC proc, LPARAM parameter)
+#define SHANDALAR_DS_CENTER 0x0800L
+#define SHANDALAR_DIALOG_UNIT_X 2
+#define SHANDALAR_DIALOG_UNIT_Y 2
+
+/* Build a window and its controls from a packed DLGTEMPLATE. Child
+ * templates (WS_CHILD) become child windows of parent, as CreateDialog does
+ * for the pages of a property sheet or shell screen. */
+static HWND build_dialog_from_template(HINSTANCE instance, LPCDLGTEMPLATE templ, HWND parent)
 {
-  shandalar_require_presentation("unexpected DialogBox request");
-  if (!templ || !proc) return -1;
   char menu[256], class_name[256], title[512], font[256];
   WORD ordinal;
   const WORD *p = (const WORD *)(templ + 1);
+  BOOL child = (templ->style & WS_CHILD) != 0;
+  HWND dialog;
   p = dialog_string(p, menu, sizeof(menu), &ordinal);
   p = dialog_string(p, class_name, sizeof(class_name), &ordinal);
   p = dialog_string(p, title, sizeof(title), &ordinal);
@@ -351,15 +456,41 @@ INT_PTR DialogBoxIndirectParamA(HINSTANCE instance, LPCDLGTEMPLATE templ, HWND p
     font_size = *p++;
     p = dialog_string(p, font, sizeof(font), &ordinal);
   }
-  HWND dialog = shandalar_win32_create_dialog(instance, parent, title,
-      templ->x * 2, templ->y * 2, templ->cx * 2, templ->cy * 2);
-  if (!dialog) return -1;
-  /* Templates size the client area. Dialogs use the shim-rendered caption,
-   * whose insets differ from custom-painted game windows. */
-  RECT client;
-  GetClientRect(dialog, &client);
-  SetWindowPos(dialog, NULL, 0, 0, templ->cx * 4 - client.right,
-               templ->cy * 4 - client.bottom, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+  if (child) {
+    register_dialog_class(instance);
+    dialog = CreateWindowExA(templ->dwExtendedStyle, "#32770", title,
+        (templ->style & ~(DWORD)WS_VISIBLE) | WS_CHILD,
+        templ->x * SHANDALAR_DIALOG_UNIT_X, templ->y * SHANDALAR_DIALOG_UNIT_Y,
+        templ->cx * SHANDALAR_DIALOG_UNIT_X, templ->cy * SHANDALAR_DIALOG_UNIT_Y,
+        parent, NULL, instance, NULL);
+  } else {
+    dialog = shandalar_win32_create_dialog(instance, parent, title,
+        templ->x * SHANDALAR_DIALOG_UNIT_X, templ->y * SHANDALAR_DIALOG_UNIT_Y,
+        templ->cx * SHANDALAR_DIALOG_UNIT_X, templ->cy * SHANDALAR_DIALOG_UNIT_Y);
+  }
+  if (!dialog) return NULL;
+  if (!child) {
+    /* Templates size the client area. Dialogs use the shim-rendered caption,
+     * whose insets differ from custom-painted game windows. */
+    RECT client;
+    GetClientRect(dialog, &client);
+    SetWindowPos(dialog, NULL, 0, 0, templ->cx * 4 - client.right,
+                 templ->cy * 4 - client.bottom, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+    if (templ->style & SHANDALAR_DS_CENTER) {
+      RECT window_rect, owner_rect;
+      int screen_width = GetSystemMetrics(SM_CXSCREEN);
+      int screen_height = GetSystemMetrics(SM_CYSCREEN);
+      GetWindowRect(dialog, &window_rect);
+      if (!parent || !GetWindowRect(parent, &owner_rect))
+        SetRect(&owner_rect, 0, 0, screen_width, screen_height);
+      SetWindowPos(dialog, NULL,
+                   owner_rect.left + ((owner_rect.right - owner_rect.left) -
+                                      (window_rect.right - window_rect.left)) / 2,
+                   owner_rect.top + ((owner_rect.bottom - owner_rect.top) -
+                                     (window_rect.bottom - window_rect.top)) / 2,
+                   0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+    }
+  }
   if (*font) shandalar_win32_set_dialog_template_font(dialog, font, font_size);
   for (unsigned i = 0; i < templ->cdit; ++i) {
     p = (const WORD *)(((uintptr_t)p + 3) & ~(uintptr_t)3);
@@ -378,10 +509,74 @@ INT_PTR DialogBoxIndirectParamA(HINSTANCE instance, LPCDLGTEMPLATE templ, HWND p
     DWORD style = item->style;
     if (strcmp(class_name, "LISTBOX") == 0) style = (style & ~0x2030u) | 0x40;
     HWND control = CreateWindowExA(item->dwExtendedStyle, class_name, title, style,
-        x * 2, y * 2, width * 2, height * 2, dialog, (HMENU)(uintptr_t)id, instance, NULL);
-    if (!control) { DestroyWindow(dialog); return -1; }
+        x * SHANDALAR_DIALOG_UNIT_X, y * SHANDALAR_DIALOG_UNIT_Y,
+        width * SHANDALAR_DIALOG_UNIT_X, height * SHANDALAR_DIALOG_UNIT_Y,
+        dialog, (HMENU)(uintptr_t)id, instance, NULL);
+    if (!control) { DestroyWindow(dialog); return NULL; }
     WORD extra = *p++;
     p = (const WORD *)((const unsigned char *)p + extra);
   }
+  return dialog;
+}
+
+INT_PTR DialogBoxIndirectParamA(HINSTANCE instance, LPCDLGTEMPLATE templ, HWND parent,
+                                DLGPROC proc, LPARAM parameter)
+{
+  shandalar_require_presentation("unexpected DialogBox request");
+  if (!templ || !proc) return -1;
+  HWND dialog = build_dialog_from_template(instance, templ, parent);
+  if (!dialog) return -1;
   return run_modal_dialog(dialog, parent, proc, parameter);
+}
+
+HWND CreateDialogIndirectParamA(HINSTANCE instance, LPCDLGTEMPLATE templ, HWND parent,
+                                DLGPROC proc, LPARAM parameter)
+{
+  DialogState *state;
+  HWND dialog;
+  if (!templ)
+    return NULL;
+  dialog = build_dialog_from_template(instance, templ, parent);
+  if (!dialog)
+    return NULL;
+  state = (DialogState *)calloc(1, sizeof(*state));
+  if (!state) {
+    DestroyWindow(dialog);
+    return NULL;
+  }
+  state->window = dialog;
+  state->proc = proc;
+  state->modeless = TRUE;
+  state->next = g_dialogs;
+  g_dialogs = state;
+  if (proc)
+    proc(dialog, WM_INITDIALOG, 0, parameter);
+  if (IsWindow(dialog) && (templ->style & WS_VISIBLE))
+    ShowWindow(dialog, SW_SHOW);
+  return IsWindow(dialog) ? dialog : NULL;
+}
+
+HWND CreateDialogParamA(HINSTANCE instance, LPCSTR template_name, HWND parent,
+                        DLGPROC proc, LPARAM parameter)
+{
+  const DLGTEMPLATE *templ = find_dialog_template(template_name);
+  if (!templ) {
+    SDL_Log("CreateDialogParamA: no dialog template %s",
+            is_resource_ordinal(template_name) ? "(ordinal)" : template_name);
+    return NULL;
+  }
+  return CreateDialogIndirectParamA(instance, templ, parent, proc, parameter);
+}
+
+BOOL IsDialogMessageA(HWND dialog, MSG *message)
+{
+  if (!dialog || !message || !IsWindow(dialog) || !IsWindowVisible(dialog))
+    return FALSE;
+  if (!is_descendant_or_self(message->hwnd, dialog))
+    return FALSE;
+  if (message->message == WM_KEYDOWN &&
+      (message->wParam == VK_TAB || message->wParam == VK_RETURN ||
+       message->wParam == VK_ESCAPE))
+    return handle_dialog_key(dialog, message);
+  return FALSE;
 }

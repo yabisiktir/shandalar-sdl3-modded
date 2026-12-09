@@ -1,0 +1,31 @@
+#!/bin/sh
+# @SHANDALAR_APP_NAME@.app entry point: picks the game data folder and a writable
+# save folder, then starts the real binary next to this script.
+HERE="$(cd "$(dirname "$0")" && pwd)"
+RESOURCES="$HERE/../Resources"
+
+# Game data: $SHANDALAR_ASSET_DIR, then assets bundled in the app, then the
+# folder chosen at build time (SHANDALAR_MODDED_ASSET_DIR).
+if [ -n "$SHANDALAR_ASSET_DIR" ]; then
+  ASSETS="$SHANDALAR_ASSET_DIR"
+elif [ -d "$RESOURCES/assets" ]; then
+  ASSETS="$RESOURCES/assets"
+else
+  ASSETS="@SHANDALAR_MODDED_ASSET_DIR@"
+fi
+if [ ! -f "$ASSETS/Cards.dat" ] && [ ! -f "$ASSETS/cards.dat" ]; then
+  /usr/bin/osascript -e "display alert \"@SHANDALAR_APP_NAME@\" message \"Game data not found in $ASSETS. Set SHANDALAR_ASSET_DIR or rebuild with SHANDALAR_MODDED_ASSET_DIR.\"" >/dev/null 2>&1
+  echo "@SHANDALAR_APP_NAME@: game data not found in $ASSETS" >&2
+  exit 1
+fi
+
+# Saves, portraits and registry.ini go here so the game data stays untouched.
+SHANDALAR_USER_DATA_DIR="${SHANDALAR_USER_DATA_DIR:-$HOME/Library/Application Support/Shandalar/userdata}"
+mkdir -p -- "$SHANDALAR_USER_DATA_DIR" || exit 1
+export SHANDALAR_USER_DATA_DIR
+if [ -z "$SHANDALAR_WINDOW_ICON" ] && [ -f "$RESOURCES/shandalar.png" ]; then
+  SHANDALAR_WINDOW_ICON="$RESOURCES/shandalar.png"
+  export SHANDALAR_WINDOW_ICON
+fi
+
+exec "$HERE/@SHANDALAR_APP_BINARY@" "$ASSETS" "$@"

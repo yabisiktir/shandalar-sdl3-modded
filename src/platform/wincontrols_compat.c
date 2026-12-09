@@ -1,4 +1,5 @@
 #include "platform/winuser_compat.h"
+#include "platform/file_io.h"
 
 #include <errno.h>
 #include <limits.h>
@@ -321,9 +322,34 @@ LRESULT shandalar_control_message(HWND window, UINT message, WPARAM wparam,
     state->current = valid_index(state, wparam) ? (int)wparam : -1;
     return 0;
   case LB_SETITEMHEIGHT:
-  case LB_DIR:
     *handled = TRUE;
     return 0;
+  case LB_DIR:
+  case CB_DIR:
+    {
+      /* Files matching the wildcard in lparam (asset folder and mod ZIP),
+       * by name without the directory, like the Win32 controls. Directory
+       * and drive entries (DDL_* flags in wparam) are not listed. */
+      ShandalarFileList files;
+      BOOL sorted = (is_list && (GetWindowLongA(window, GWL_STYLE) & LBS_SORT)) ||
+                    (is_combo && (GetWindowLongA(window, GWL_STYLE) & CBS_SORT));
+      LRESULT last = -1;
+      size_t i;
+      *handled = TRUE;
+      if (!lparam || !shandalar_list_files((LPCSTR)lparam, &files))
+        return -1; /* LB_ERR */
+      for (i = 0; i < files.count; ++i) {
+        const char *name = files.names[i];
+        const char *slash = SDL_strrchr(name, '/');
+        const char *backslash = SDL_strrchr(name, '\\');
+        if (slash || backslash)
+          name = (slash > backslash ? slash : backslash) + 1;
+        last = insert_item(state, sorted ? sorted_insert_index(state, name)
+                                         : (int)state->count, name);
+      }
+      shandalar_free_file_list(&files);
+      return last;
+    }
   default:
     return 0;
   }

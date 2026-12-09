@@ -1,5 +1,12 @@
 cmake_minimum_required(VERSION 3.24 FATAL_ERROR)
 
+if(CMAKE_HOST_APPLE AND NOT CMAKE_OSX_DEPLOYMENT_TARGET)
+  # Must be set before project(). macOS 11 is the first release for Apple
+  # Silicon. Builds for the host CPU by default; pass
+  # -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" for a universal binary.
+  set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Minimum macOS version" FORCE)
+endif()
+
 project(shandalar_sdl3 LANGUAGES C CXX)
 
 if(WIN32 AND NOT EMSCRIPTEN)

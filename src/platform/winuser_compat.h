@@ -286,6 +286,9 @@ typedef struct tagMINMAXINFO {
 #define WM_CTLCOLORBTN 0x0135
 #define WM_CTLCOLORLISTBOX 0x0134
 #define WM_CTLCOLORSTATIC 0x0138
+#ifndef WM_CTLCOLORDLG
+#define WM_CTLCOLORDLG 0x0136
+#endif
 #define WM_NCCREATE 0x0081
 #define WM_NCDESTROY 0x0082
 #define WM_COMMAND 0x0111
@@ -675,6 +678,16 @@ COLORREF GetSysColor(int index);
 INT_PTR DialogBoxParamA(HINSTANCE instance, LPCSTR template_name, HWND parent,
                         DLGPROC dialog_proc, LPARAM init_param);
 BOOL EndDialog(HWND dialog, INT_PTR result);
+HWND CreateDialogParamA(HINSTANCE instance, LPCSTR template_name, HWND parent,
+                        DLGPROC dialog_proc, LPARAM init_param);
+HWND CreateDialogIndirectParamA(HINSTANCE instance, LPCDLGTEMPLATE templ, HWND parent,
+                                DLGPROC dialog_proc, LPARAM init_param);
+#define CreateDialogParam CreateDialogParamA
+BOOL IsDialogMessageA(HWND dialog, MSG *message);
+#define IsDialogMessage IsDialogMessageA
+/* Register an in-memory DIALOG resource, by name or MAKEINTRESOURCE ordinal,
+ * for DialogBoxParamA and CreateDialogParamA. */
+BOOL shandalar_win32_register_dialog_template(LPCSTR template_name, const DLGTEMPLATE *templ);
 HWND shandalar_win32_active_dialog(void);
 LRESULT SendDlgItemMessageA(HWND dialog, int id, UINT message, WPARAM wparam, LPARAM lparam);
 #define SendDlgItemMessage SendDlgItemMessageA
