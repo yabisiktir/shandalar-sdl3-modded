@@ -869,6 +869,21 @@ SDL_Window *shandalar_host_sdl_window(void)
   return g_window;
 }
 
+/* Window controls drawn by the game itself (Magic.exe's shell): the game
+ * screen stays 1024x768 and is scaled to the SDL window. */
+void shandalar_host_toggle_fullscreen(void)
+{
+  if (g_window)
+    SDL_SetWindowFullscreen(g_window,
+                            (SDL_GetWindowFlags(g_window) & SDL_WINDOW_FULLSCREEN) == 0);
+}
+
+void shandalar_host_minimize(void)
+{
+  if (g_window)
+    SDL_MinimizeWindow(g_window);
+}
+
 SDL_Renderer *shandalar_host_sdl_renderer(void)
 {
   return g_renderer;

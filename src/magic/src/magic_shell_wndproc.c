@@ -16,8 +16,14 @@
 #define SHELL_CHOICE_COUNT(index) (g_startup_dialog_choices[(index)].choice_count)
 #define SHELL_OPTION(page, index) (&g_startup_dialog_choices[(page)].choices[(index)])
 /* POINT occupies two LONG arguments on the Win32 stack. */
+#ifdef MAGIC_SHELL_PORT
+/* The cast below relies on the 32-bit stdcall ABI passing POINT as two
+ * LONGs; elsewhere pass the POINT itself. */
+#define SHELL_POINT_IN_RECT(rect, point) PtInRect((rect), (point))
+#else
 #define SHELL_POINT_IN_RECT(rect, point) \
   ((BOOL(WINAPI *)(const RECT *, LONG, LONG))PtInRect)((rect), (point).x, (point).y)
+#endif
 
 extern HINSTANCE g_app_instance;
 extern HWND global_main_hwnd;
@@ -637,6 +643,22 @@ static int shell_initialize_pages(void)
   SetRect(&shell_sphere_rects[2], 5, 0xeb, 0, 0);
   SetRect(&shell_sphere_rects[3], 0x10, 0x15c, 0, 0);
   SetRect(&shell_sphere_rects[4], 0x36, 0x1c1, 0, 0);
+#ifdef MAGIC_SHELL_PORT
+  /* Manalink 3's ShellArt puts the spheres lower down; its patched
+   * Magic.exe moves the hotspots and sphere animations to match and turns
+   * off the help hotspot. */
+  SetRect(&SHELL_PAGE(0)->page_rect, 44, 206, 107, 269);
+  SetRect(&SHELL_PAGE(1)->page_rect, 35, 279, 98, 342);
+  SetRect(&SHELL_PAGE(2)->page_rect, 47, 356, 110, 419);
+  SetRect(&SHELL_PAGE(3)->page_rect, 66, 429, 129, 492);
+  SetRect(&SHELL_PAGE(4)->page_rect, 109, 503, 172, 566);
+  SetRect(&shell_help_rect, 236, 385, 653, 385);
+  SetRect(&shell_sphere_rects[0], 38, 198, 0, 0);
+  SetRect(&shell_sphere_rects[1], 28, 273, 0, 0);
+  SetRect(&shell_sphere_rects[2], 40, 348, 0, 0);
+  SetRect(&shell_sphere_rects[3], 60, 421, 0, 0);
+  SetRect(&shell_sphere_rects[4], 103, 497, 0, 0);
+#endif
   shell_layout_choices();
   return 1;
 }
@@ -2228,6 +2250,21 @@ LRESULT CALLBACK magic_shell_window_proc(HWND hwnd, UINT msg, WPARAM wparam, LPA
   {
     LRESULT system_result;
 
+#ifdef MAGIC_SHELL_PORT
+    /* The shell already fills the 1024x768 game screen: grow the host
+     * window instead, as maximizing did on a real desktop. */
+    if ((wparam & 0xfff0) == SC_MAXIMIZE)
+    {
+      shandalar_host_toggle_fullscreen();
+      system_result = 0;
+    }
+    else if ((wparam & 0xfff0) == SC_MINIMIZE)
+    {
+      shandalar_host_minimize();
+      system_result = 0;
+    }
+    else
+#endif
     if ((wparam & 0xfff0) == SC_MAXIMIZE)
     {
       MoveWindow(hwnd, 1, 0, GetSystemMetrics(SM_CXSCREEN) - 1,

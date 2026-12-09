@@ -509,6 +509,8 @@ BOOL shandalar_dc_blit_bgra32(HDC dc, int dst_x, int dst_y,
                               BYTE alpha);
 void shandalar_set_default_font_root(const char *root);
 const char *shandalar_default_font_root(void);
+/* The game TTF (in the font root) that stands in for a Windows face name. */
+const char *shandalar_font_file_for_face(const char *face, int bold, int italic);
 double shandalar_set_font_device_scale(double scale);
 
 #ifdef __cplusplus

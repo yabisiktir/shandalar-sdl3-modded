@@ -34,8 +34,20 @@ static void shell_load_sealed_ladder_resources(HBITMAP *background, COLORREF *ti
     HBITMAP *button_face, HPEN *light_pen, HPEN *dark_pen, COLORREF *button_color, COLORREF *focus_color);
 static void shell_release_sealed_ladder_resources(HBITMAP background, HBITMAP bars, HBITMAP winner,
     HBITMAP button_face, HPEN light_pen, HPEN dark_pen);
+#ifdef MAGIC_SHELL_PORT
+/* See SHELL_POINT_IN_RECT in magic_shell_wndproc.c. */
+static BOOL shell_port_point_in_rect(const RECT *rect, LONG x, LONG y)
+{
+  POINT point;
+  point.x = x;
+  point.y = y;
+  return PtInRect(rect, point);
+}
+#define LADDER_POINT_IN_RECT(rect, x, y) shell_port_point_in_rect((rect), (x), (y))
+#else
 #define LADDER_POINT_IN_RECT(rect, x, y) \
   ((BOOL(WINAPI *)(const RECT *, LONG, LONG))PtInRect)((rect), (x), (y))
+#endif
 
 static void shell_layout_sealed_ladder_buttons(HWND hwnd);
 static int shell_sealed_bracket_round_start(int count, int round, int *last);

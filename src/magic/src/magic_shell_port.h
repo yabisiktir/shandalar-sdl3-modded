@@ -203,6 +203,10 @@ FILE *magic_shell_fopen(const char *path, const char *mode);
 #define fopen magic_shell_fopen
 #endif
 
+/* The shell's own minimize/maximize buttons act on the SDL window. */
+void shandalar_host_toggle_fullscreen(void);
+void shandalar_host_minimize(void);
+
 /* Registered with the Win32 shim before the shell's WinMain runs. */
 void magic_shell_register_resources(void);
 int magic_shell_port_main(HINSTANCE instance, int show, int argc, char **argv);
