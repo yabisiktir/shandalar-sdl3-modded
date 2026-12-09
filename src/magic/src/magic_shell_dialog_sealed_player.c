@@ -11,8 +11,20 @@ int draw_masked_bitmap_left_half_to_rect(HDC dc, RECT *rect, HANDLE bitmap);
 void draw_owner_draw_button_centered(DRAWITEMSTRUCT *item, HBRUSH brush,
     HPEN light_pen, HPEN dark_pen, COLORREF color, int focus);
 
+#ifdef MAGIC_SHELL_PORT
+/* See SHELL_POINT_IN_RECT in magic_shell_wndproc.c. */
+static BOOL shell_port_point_in_rect(const RECT *rect, LONG x, LONG y)
+{
+  POINT point;
+  point.x = x;
+  point.y = y;
+  return PtInRect(rect, point);
+}
+#define PLAYER_POINT_IN_RECT(rect, x, y) shell_port_point_in_rect((rect), (x), (y))
+#else
 #define PLAYER_POINT_IN_RECT(rect, x, y) \
   ((BOOL(WINAPI *)(const RECT *, LONG, LONG))PtInRect)((rect), (x), (y))
+#endif
 
 static void shell_load_sealed_player_resources(HBITMAP *background, COLORREF *name_color,
     COLORREF *description_color, HBRUSH *button_brush, HPEN *light_pen, HPEN *dark_pen,

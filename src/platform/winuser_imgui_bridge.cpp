@@ -11,6 +11,7 @@
 #include <imgui_impl_sdlrenderer3.h>
 
 #include <cctype>
+#include <vector>
 #include <climits>
 
 namespace {
@@ -31,6 +32,16 @@ DialogFont g_dialog_fonts[] = {
     {"Trebuchet MS", 12, "TT0298M_.TTF", nullptr},
     {"MS Sans Serif", 15, "TT0298M_.TTF", nullptr},
 };
+/* Faces and sizes outside the table above (e.g. Magic.exe's shell, whose
+ * sizes follow the window height): added to the atlas on first use, ready
+ * from the next frame. */
+struct CachedFont {
+  const char *file;
+  int pixel_size;
+  ImFont *font;
+};
+std::vector<CachedFont> g_cached_fonts;
+std::vector<CachedFont> g_pending_fonts;
 HWND g_territory_menu_windows[2];
 HWND g_listbox_drag_candidate;
 HWND g_listbox_drag_target;
@@ -301,7 +312,43 @@ ImFont *dialog_control_font(HWND window)
     if (candidate.font && candidate.pixel_size == size &&
         SDL_strcasecmp(candidate.face, description.lfFaceName) == 0)
       return candidate.font;
+  if (size <= 0 || size > 96)
+    return nullptr;
+  const bool bold = description.lfWeight >= FW_BOLD;
+  const char *file = shandalar_font_file_for_face(description.lfFaceName, bold,
+                                                  description.lfItalic);
+  /* The condensed sans has a separate bold file; ImGui cannot embolden. */
+  if (bold && SDL_strcasecmp(file, "TT0298M_.TTF") == 0)
+    file = "TT0300M_.TTF";
+  for (const CachedFont &cached : g_cached_fonts)
+    if (cached.pixel_size == size && SDL_strcasecmp(cached.file, file) == 0)
+      return cached.font;
+  for (const CachedFont &pending : g_pending_fonts)
+    if (pending.pixel_size == size && SDL_strcasecmp(pending.file, file) == 0)
+      return nullptr;
+  g_pending_fonts.push_back({file, size, nullptr});
   return nullptr;
+}
+
+/* Between frames only: the atlas cannot change while a frame is built. */
+void load_pending_fonts()
+{
+  if (g_pending_fonts.empty())
+    return;
+  ImGuiIO &io = ImGui::GetIO();
+  const char *font_root = shandalar_default_font_root();
+  for (CachedFont &pending : g_pending_fonts) {
+    if (font_root && *font_root) {
+      char path[1024];
+      SDL_snprintf(path, sizeof(path), "%s/%s", font_root, pending.file);
+      pending.font = io.Fonts->AddFontFromFileTTF(
+          path, static_cast<float>(pending.pixel_size));
+    }
+    g_cached_fonts.push_back(pending);
+  }
+  g_pending_fonts.clear();
+  io.Fonts->Build();
+  ImGui_ImplSDLRenderer3_DestroyFontsTexture();
 }
 
 ImU32 legacy_static_text_color(HWND window)
@@ -427,6 +474,13 @@ void draw_builtin_control(HWND window)
   LONG style = GetWindowLongA(window, GWL_STYLE);
   if (SDL_strcasecmp(class_name, "BUTTON") == 0) {
     LONG type = style & BS_TYPEMASK;
+    /* Like Windows, check boxes, radio buttons and group boxes take their
+     * text color from the parent's WM_CTLCOLORSTATIC, as static text does. */
+    const bool static_colored = use_dialog_text_color &&
+        (type == BS_GROUPBOX || type == BS_CHECKBOX || type == BS_AUTOCHECKBOX ||
+         type == BS_AUTORADIOBUTTON);
+    if (static_colored)
+      ImGui::PushStyleColor(ImGuiCol_Text, legacy_static_text_color(window));
     if (type == BS_OWNERDRAW) {
       draw_owner_draw_button(window, rect, width, height);
     } else if (type == BS_GROUPBOX) {
@@ -490,6 +544,8 @@ void draw_builtin_control(HWND window)
       SetFocus(window);
       send_control_command(window, BN_CLICKED);
     }
+    if (static_colored)
+      ImGui::PopStyleColor();
   } else if (SDL_strcasecmp(class_name, "STATIC") == 0) {
     if (!draw_coin_flip_title(window, text, rect)) {
       HWND click_proxy;
@@ -1100,6 +1156,7 @@ extern "C" void shandalar_win32_imgui_begin_frame(void)
   float logical_x;
   float logical_y;
   if (!ImGui::GetCurrentContext()) return;
+  load_pending_fonts();
   ImGui_ImplSDLRenderer3_NewFrame();
   ImGui_ImplSDL3_NewFrame();
   RECT rect = {};
@@ -1149,6 +1206,8 @@ extern "C" void shandalar_win32_imgui_shutdown(void)
   g_renderer = nullptr;
   for (DialogFont &candidate : g_dialog_fonts)
     candidate.font = nullptr;
+  g_cached_fonts.clear();
+  g_pending_fonts.clear();
   g_territory_menu_windows[0] = nullptr;
   g_territory_menu_windows[1] = nullptr;
   g_listbox_drag_candidate = nullptr;

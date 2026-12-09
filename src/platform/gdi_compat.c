@@ -2176,6 +2176,11 @@ static const char *font_filename_for_face(const char *face, int bold, int italic
   return "TT0298M_.TTF";
 }
 
+const char *shandalar_font_file_for_face(const char *face, int bold, int italic)
+{
+  return font_filename_for_face(face, bold, italic);
+}
+
 static HFONT open_font(const LOGFONTA *description)
 {
   HFONT result = (HFONT)calloc(1, sizeof(*result));
