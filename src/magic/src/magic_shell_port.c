@@ -107,6 +107,62 @@ BOOL SetThreadPriority(HANDLE thread, int priority)
   return TRUE;
 }
 
+
+/* ---- Opening files and apps with the Mac ---------------------------------- */
+
+/* "file://" URL for a path, legacy backslashes made slashes. */
+static int file_url(const char *path, char *url, size_t size)
+{
+  size_t used = SDL_strlcpy(url, "file://", size);
+  for (const char *p = path; *p && used + 4 < size; ++p) {
+    const unsigned char ch = (unsigned char)*p;
+    if (ch == '\\')
+      url[used++] = '/';
+    else if (isalnum(ch) || SDL_strchr("/-_.~", ch))
+      url[used++] = (char)ch;
+    else
+      used += (size_t)SDL_snprintf(url + used, size - used, "%%%02X", ch);
+  }
+  if (used + 1 >= size)
+    return 0;
+  url[used] = '\0';
+  return 1;
+}
+
+static int open_native_file(const char *path)
+{
+  char url[2048];
+  while (path && *path == ' ')
+    ++path;
+  if (!path || !*path || !file_url(path, url, sizeof(url)))
+    return 0;
+  SDL_Log("Magic shell: opening %s", url);
+  return SDL_OpenURL(url);
+}
+
+/* An app bundle in the folder holding this one (e.g. Shandalar.app). */
+static int open_sibling_app(const char *app_name)
+{
+  const char *base = SDL_GetBasePath(); /* .../Magic Duel.app/Contents/Resources/ */
+  char path[1024];
+  char *bundle;
+  if (!base)
+    return 0;
+  SDL_strlcpy(path, base, sizeof(path));
+  bundle = SDL_strstr(path, ".app/Contents/");
+  if (!bundle)
+    return 0;
+  *bundle = '\0';
+  bundle = SDL_strrchr(path, '/');
+  if (!bundle)
+    return 0;
+  bundle[1] = '\0';
+  SDL_strlcat(path, app_name, sizeof(path));
+  if (!SDL_GetPathInfo(path, NULL))
+    return 0;
+  return open_native_file(path);
+}
+
 /* ---- Child processes and helpers ---------------------------------------- */
 
 BOOL CreateProcessA(LPCSTR application, LPSTR command_line, void *process_attributes,
@@ -122,15 +178,25 @@ BOOL CreateProcessA(LPCSTR application, LPSTR command_line, void *process_attrib
   (void)environment;
   (void)current_directory;
   (void)startup;
-  SDL_Log("Magic shell: not running %s", command_line ? command_line : "(null)");
   if (process)
     memset(process, 0, sizeof(*process));
+  /* "Write.exe ReadMe.txt": show the text file with the Mac's default app.
+   * The handles stay NULL, so the shell does not wait. */
+  if (command_line && SDL_strcasestr(command_line, "Write.exe ")) {
+    open_native_file(SDL_strcasestr(command_line, "Write.exe ") + strlen("Write.exe "));
+    return FALSE;
+  }
+  SDL_Log("Magic shell: not running %s", command_line ? command_line : "(null)");
   return FALSE;
 }
 
 UINT WinExec(LPCSTR command_line, UINT show)
 {
   (void)show;
+  /* "Shandalar.exe /MTGshell": start Shandalar.app from next to this app;
+   * the shell then closes as it did on Windows. */
+  if (command_line && SDL_strcasestr(command_line, "Shandalar.exe") && open_sibling_app("Shandalar.app"))
+    return 33;
   SDL_Log("Magic shell: not running %s", command_line ? command_line : "(null)");
   return 2; /* ERROR_FILE_NOT_FOUND */
 }
@@ -550,3 +616,25 @@ FILE *magic_shell_fopen(const char *path, const char *mode)
   return copy;
 }
 #endif
+
+/* ---- Deck builder ---------------------------------------------------------- */
+
+/* The deck builder can load Cards.dat itself, but only as 32-bit records.
+ * Give it the database the duel engine already converted. */
+extern unsigned char global_raw_cards_storage[];
+extern char card_coded[];
+extern int global_available_slots;
+void Deckdll_initialize_for_shandalar(const void *raw_cards, int available_slots,
+                                      char *card_coded_bits, void *check_card_count,
+                                      void *is_valid_card, void *colors_match,
+                                      void *check_colors_inout_edited_deck);
+
+void magic_shell_port_prepare_deckbuilder(void)
+{
+  static int prepared;
+  if (prepared || global_available_slots <= 0)
+    return;
+  Deckdll_initialize_for_shandalar(global_raw_cards_storage, global_available_slots,
+                                   card_coded, NULL, NULL, NULL, NULL);
+  prepared = 1;
+}

@@ -514,6 +514,10 @@ LRESULT DefWindowProcA(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
     }
     return 0;
   case WM_SYSCOMMAND:
+    if ((wparam & 0xfff0) == 0xF060) { /* SC_CLOSE: as Windows, ask the window to close */
+      SendMessageA(window, WM_CLOSE, 0, 0);
+      return 0;
+    }
     if ((wparam & 0xfff0) == SC_MOVE && g_has_system_drag_endpoint) {
       shandalar_win32_set_cursor_position(g_system_drag_endpoint.x,
                                          g_system_drag_endpoint.y);

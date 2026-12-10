@@ -203,6 +203,9 @@ FILE *magic_shell_fopen(const char *path, const char *mode);
 #define fopen magic_shell_fopen
 #endif
 
+/* Hands the duel engine's card database to the deck builder. */
+void magic_shell_port_prepare_deckbuilder(void);
+
 /* The shell's own minimize/maximize buttons act on the SDL window. */
 void shandalar_host_toggle_fullscreen(void);
 void shandalar_host_minimize(void);

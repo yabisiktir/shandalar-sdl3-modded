@@ -229,7 +229,7 @@ INT_PTR CALLBACK shell_screen_name_dialog_proc(HWND hwnd, UINT message, WPARAM w
     g_screen_name_worker_running = 0;
     for (s.destroy_index = 0; s.destroy_index < 200; s.destroy_index = s.destroy_index + 1)
     {
-      if (*(int *)(g_screen_name_playface_resources.default_name + s.destroy_index * 4 + 0x38) != 0)
+      if (g_screen_name_playface_resources.playfaces[s.destroy_index] != NULL)
       {
         delete_and_close_object(g_screen_name_playface_resources.playfaces[s.destroy_index]);
       }
@@ -637,7 +637,7 @@ INT_PTR CALLBACK shell_screen_name_dialog_proc(HWND hwnd, UINT message, WPARAM w
 
     for (s.clear_index = 0; s.clear_index < 200; s.clear_index = s.clear_index + 1)
     {
-      if (*(int *)(g_screen_name_playface_resources.default_name + s.clear_index * 4 + 0x38) != 0)
+      if (g_screen_name_playface_resources.playfaces[s.clear_index] != NULL)
       {
         delete_and_close_object(g_screen_name_playface_resources.playfaces[s.clear_index]);
       }
@@ -671,13 +671,13 @@ INT_PTR CALLBACK shell_screen_name_dialog_proc(HWND hwnd, UINT message, WPARAM w
       }
       else
       {
-        if (*(int *)(g_screen_name_playface_resources.default_name + s.portrait_selection * 4 + 0x38) == 0)
+        if (g_screen_name_playface_resources.playfaces[s.portrait_selection] == NULL)
         {
           SendDlgItemMessageA(hwnd, 0x711, 0x148, s.portrait_selection, (LPARAM)s.portrait_name);
           sprintf(s.portrait_path, "%s\\PlayFace\\%s.PIC", global_base_directory, s.portrait_name);
           g_screen_name_playface_resources.playfaces[s.portrait_selection] = load_pic(s.portrait_path);
         }
-        s.portrait_bitmap = *(HANDLE *)(g_screen_name_playface_resources.default_name + s.portrait_selection * 4 + 0x38);
+        s.portrait_bitmap = g_screen_name_playface_resources.playfaces[s.portrait_selection];
       }
       if (s.portrait_bitmap != NULL)
       {

@@ -396,6 +396,7 @@ static void debug_inject_input(void)
 static BOOL pump_facemaker_ui(BOOL wait)
 {
   SDL_Event event;
+  debug_inject_input();
   while (SDL_PollEvent(&event))
   {
     shandalar_win32_sdl_compositor_process_event(g_renderer, &event);
@@ -407,6 +408,7 @@ static BOOL pump_facemaker_ui(BOOL wait)
   SDL_SetRenderDrawColor(g_renderer, 0, 0, 0, 255);
   SDL_RenderClear(g_renderer);
   shandalar_win32_sdl_compositor_present(g_renderer);
+  debug_capture_frame();
   SDL_RenderPresent(g_renderer);
 
 #ifdef __EMSCRIPTEN__
@@ -424,6 +426,7 @@ static BOOL pump_facemaker_ui(BOOL wait)
 static BOOL pump_deckbuilder_ui(BOOL wait)
 {
   SDL_Event event;
+  debug_inject_input();
   while (SDL_PollEvent(&event))
   {
     shandalar_win32_imgui_process_event(g_renderer, &event);
@@ -440,6 +443,7 @@ static BOOL pump_deckbuilder_ui(BOOL wait)
   shandalar_win32_imgui_present(g_renderer);
   shandalar_deck_imgui_interaction_present();
   shandalar_win32_imgui_render(g_renderer);
+  debug_capture_frame();
   SDL_RenderPresent(g_renderer);
 
 #ifdef __EMSCRIPTEN__
