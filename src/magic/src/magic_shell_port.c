@@ -616,25 +616,3 @@ FILE *magic_shell_fopen(const char *path, const char *mode)
   return copy;
 }
 #endif
-
-/* ---- Deck builder ---------------------------------------------------------- */
-
-/* The deck builder can load Cards.dat itself, but only as 32-bit records.
- * Give it the database the duel engine already converted. */
-extern unsigned char global_raw_cards_storage[];
-extern char card_coded[];
-extern int global_available_slots;
-void Deckdll_initialize_for_shandalar(const void *raw_cards, int available_slots,
-                                      char *card_coded_bits, void *check_card_count,
-                                      void *is_valid_card, void *colors_match,
-                                      void *check_colors_inout_edited_deck);
-
-void magic_shell_port_prepare_deckbuilder(void)
-{
-  static int prepared;
-  if (prepared || global_available_slots <= 0)
-    return;
-  Deckdll_initialize_for_shandalar(global_raw_cards_storage, global_available_slots,
-                                   card_coded, NULL, NULL, NULL, NULL);
-  prepared = 1;
-}
