@@ -266,6 +266,9 @@ static void shell_open_deck_builder(RECT *rect)
   sound_close();
   shell_enable_animation(0);
   PostMessageA(global_main_hwnd, 0x496, 0, 0);
+#ifdef MAGIC_SHELL_PORT
+  magic_shell_port_prepare_deckbuilder();
+#endif
   DeckBuilderMain(global_main_hwnd, 2, 1);
   PostMessageA(global_main_hwnd, 0x496, 1, 0);
   shell_enable_animation(1);
