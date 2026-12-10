@@ -327,7 +327,19 @@ static void debug_inject_input(void)
   static const char *script;
   static int checked;
   static Uint64 start;
+  static SDL_Event pending_up;
+  static int has_pending_up;
+  static Uint64 release_at;
   Uint64 now;
+  /* Hold a scripted click about as long as a real one before releasing it,
+   * so code that polls the button state per frame sees it held. */
+  if (has_pending_up) {
+    if (SDL_GetTicks() < release_at)
+      return;
+    SDL_PushEvent(&pending_up);
+    has_pending_up = 0;
+    return;
+  }
   if (!checked) {
     script = SDL_getenv("SHANDALAR_DEBUG_INPUT");
     start = SDL_GetTicks();
@@ -382,9 +394,15 @@ static void debug_inject_input(void)
       event.button.x = x;
       event.button.y = y;
       SDL_PushEvent(&event);
-      event.type = SDL_EVENT_MOUSE_BUTTON_UP;
-      event.button.down = false;
-      SDL_PushEvent(&event);
+      pending_up = event;
+      pending_up.type = SDL_EVENT_MOUSE_BUTTON_UP;
+      pending_up.button.down = false;
+      has_pending_up = 1;
+      release_at = SDL_GetTicks() + 120;
+      script = SDL_strchr(script, ';');
+      if (script)
+        ++script;
+      return;
     }
     script = SDL_strchr(script, ';');
     if (script)
