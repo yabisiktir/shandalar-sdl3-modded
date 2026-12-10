@@ -14,6 +14,7 @@
 #include "shandalar_internal.h"
 #include "magic/src/global_duel_ui_ids.h"
 #include "magic/src/global_state.h"
+#include "magic/src/duel_engine.h"
 #include "magic/src/shared_startup.h"
 #include "deckdll/src/magsnd.h"
 #include "platform/winuser_imgui_bridge.h"
@@ -78,6 +79,8 @@ int magic_shell_port_main(HINSTANCE instance, int show, int argc, char **argv)
   shandalar_host_begin_duel();
   /* Magic.exe's screens expect the classic Windows controls. */
   shandalar_win32_imgui_set_classic_controls(1);
+  /* Manalink's debug menu: F12 in a duel, no expansion check. */
+  g_duel_manalink_debug_menu = 1;
   result = magic_shell_WinMain(instance, NULL, command_line, show);
   shandalar_host_end_duel();
   return result;

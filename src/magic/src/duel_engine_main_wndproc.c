@@ -3117,6 +3117,15 @@ LRESULT CALLBACK wndproc_MAGICGAME_MainClass(HWND hwnd, UINT msg, WPARAM wparam,
       {
         g_duel_cheats_state = 1;
       }
+      if (g_duel_manalink_debug_menu != 0)
+      {
+        // Manalink: F12 always toggles, except during network play
+        if ((g_duel_network_flags & 2) != 0)
+        {
+          g_duel_cheats_state = 0;
+        }
+        break;
+      }
 #ifndef _DEBUG
       // Immediately disables debug menu normally
       if (g_has_expansion_10 == 0)

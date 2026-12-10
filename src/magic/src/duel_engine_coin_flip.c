@@ -345,6 +345,23 @@ INT_PTR CALLBACK dlgproc_duel_coin_flip_animation(HWND hwnd, UINT msg, WPARAM wp
       GetWindowRect(g_coin_flip_animation_mci_hwnd, &rect);
       AdjustWindowRect(&rect, GetWindowLongA(hwnd, GWL_STYLE), 0);
       MoveWindow(hwnd, rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top, 1);
+#ifdef MODERN_FIXES
+      /* The template is DS_CENTER; resizing to the video keeps the old top
+       * left. Centre the video over the duel as the template intends. */
+      if (g_coin_flip_animation_mci_hwnd != NULL)
+      {
+        RECT owner_rect;
+        HWND owner = GetParent(hwnd) ? GetParent(hwnd) : g_duel_window_hwnd;
+        if (owner != NULL && GetWindowRect(owner, &owner_rect))
+        {
+          GetWindowRect(hwnd, &rect);
+          MoveWindow(hwnd,
+                     owner_rect.left + ((owner_rect.right - owner_rect.left) - (rect.right - rect.left)) / 2,
+                     owner_rect.top + ((owner_rect.bottom - owner_rect.top) - (rect.bottom - rect.top)) / 2,
+                     rect.right - rect.left, rect.bottom - rect.top, 1);
+        }
+      }
+#endif
     }
     else
     {

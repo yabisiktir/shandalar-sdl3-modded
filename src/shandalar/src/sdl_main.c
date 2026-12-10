@@ -283,9 +283,11 @@ EM_ASYNC_JS(void, wait_next_frame, (), {
 
 /* Development aid, off unless set in the environment:
  *   SHANDALAR_DEBUG_CAPTURE_DIR=dir  save the frame as dir/frame_NNNN.bmp
- *                                    about once a second.
- *   SHANDALAR_DEBUG_INPUT="ms:x,y;ms:key=N;..."  at ms after start, click at
- *                                    game pixel (x,y) or press SDL keycode N. */
+ *                                    about once a second
+ *                                    (SHANDALAR_DEBUG_CAPTURE_MS to change).
+ *   SHANDALAR_DEBUG_INPUT="ms:x,y;ms:rx,y;ms:key=N;..."  at ms after the UI starts,
+ *                                    left/right click at game pixel (x,y) or
+ *                                    press SDL keycode N. */
 static void debug_capture_frame(void)
 {
   static const char *dir;
@@ -295,8 +297,12 @@ static void debug_capture_frame(void)
   char path[1024];
   SDL_Surface *surface;
   Uint64 now;
+  static Uint64 interval = 1000;
   if (!checked) {
+    const char *ms = SDL_getenv("SHANDALAR_DEBUG_CAPTURE_MS");
     dir = SDL_getenv("SHANDALAR_DEBUG_CAPTURE_DIR");
+    if (ms && SDL_atoi(ms) > 0)
+      interval = (Uint64)SDL_atoi(ms);
     checked = 1;
   }
   if (!dir || !dir[0])
@@ -304,7 +310,7 @@ static void debug_capture_frame(void)
   now = SDL_GetTicks();
   if (now < next_capture)
     return;
-  next_capture = now + 1000;
+  next_capture = now + interval;
   surface = SDL_RenderReadPixels(g_renderer, NULL);
   if (!surface) {
     SDL_Log("debug capture failed: %s", SDL_GetError());
@@ -321,11 +327,15 @@ static void debug_inject_input(void)
 {
   static const char *script;
   static int checked;
-  Uint64 now = SDL_GetTicks();
+  static Uint64 start;
+  Uint64 now;
   if (!checked) {
     script = SDL_getenv("SHANDALAR_DEBUG_INPUT");
+    start = SDL_GetTicks();
     checked = 1;
   }
+  /* Times count from the first frame the UI pumps, not process start. */
+  now = SDL_GetTicks() - start;
   while (script && *script) {
     char *end;
     long at = SDL_strtol(script, &end, 10);
@@ -350,6 +360,11 @@ static void debug_inject_input(void)
       event.key.down = false;
       SDL_PushEvent(&event);
     } else {
+      Uint8 button = SDL_BUTTON_LEFT;
+      if (*script == 'r') {
+        button = SDL_BUTTON_RIGHT;
+        ++script;
+      }
       float x = (float)SDL_strtol(script, &end, 10);
       float y = (float)SDL_strtol(end + 1, &end, 10);
       shandalar_win32_imgui_set_debug_mouse(x, y);
@@ -362,7 +377,7 @@ static void debug_inject_input(void)
       SDL_zero(event);
       event.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
       event.button.windowID = SDL_GetWindowID(g_window);
-      event.button.button = SDL_BUTTON_LEFT;
+      event.button.button = button;
       event.button.down = true;
       event.button.clicks = 1;
       event.button.x = x;

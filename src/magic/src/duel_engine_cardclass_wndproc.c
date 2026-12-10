@@ -3530,6 +3530,18 @@ LRESULT CALLBACK wndproc_MAGICGAME_CardClass(HWND hwnd, UINT msg, WPARAM wparam,
       }
       break;
 
+    case 0x265:
+      // Manalink's debug command
+      if (g_duel_cheats_state != 0 && g_duel_manalink_debug_menu != 0)
+      {
+        if ((global_card_instances[player][card].state & STATE_SUMMON_SICK) != 0)
+          global_card_instances[player][card].state &= ~(STATE_SUMMON_SICK | STATE_SUMMON_SICK_BACKUP);
+        else
+          global_card_instances[player][card].state |= STATE_SUMMON_SICK | STATE_SUMMON_SICK_BACKUP;
+        notify_duel_action(0, 0xff);
+      }
+      break;
+
     case 0x266:
       if (g_duel_cheats_state != 0)
       {
@@ -3935,6 +3947,8 @@ LRESULT CALLBACK wndproc_MAGICGAME_CardClass(HWND hwnd, UINT msg, WPARAM wparam,
         AppendMenuA(g_cardclass_popup_menu, 0, 0x262, "&M: Add mana for this card");
         AppendMenuA(g_cardclass_popup_menu, 0, 0x263, "&T: Tap/untap this card");
         AppendMenuA(g_cardclass_popup_menu, 0, 0x264, "&B: Bury this card");
+        if (g_duel_manalink_debug_menu != 0)
+          AppendMenuA(g_cardclass_popup_menu, 0, 0x265, "&S: Toggle summoning sickness");
         AppendMenuA(g_cardclass_popup_menu, 0, 0x266,
                     "&X: Increment counters for this card");
       }
