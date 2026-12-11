@@ -27,13 +27,55 @@ int WINAPI magic_shell_WinMain(HINSTANCE instance, HINSTANCE previous, PSTR comm
 void shandalar_host_begin_duel(void);
 void shandalar_host_end_duel(void);
 
+SDL_Window *shandalar_host_sdl_window(void);
+
+/* Magic.exe takes the screen's size (GetSystemMetrics) for its shell and
+ * duel windows, so under Windows or Wine it lays out at the desktop
+ * resolution, with Manalink's card sizes scaling to it. Use the display's
+ * usable area the same way; SHANDALAR_DUEL_RESOLUTION=WxH picks a size
+ * (e.g. 1024x768, the original). */
+static void choose_screen_size(int *width, int *height)
+{
+  const char *setting = SDL_getenv("SHANDALAR_DUEL_RESOLUTION");
+  SDL_Window *window = shandalar_host_sdl_window();
+  SDL_Rect usable;
+  int w = 0x400;
+  int h = 0x300;
+  if (setting && SDL_sscanf(setting, "%dx%d", &w, &h) == 2 && w >= 640 && h >= 480) {
+    /* as given */
+  } else if (window &&
+             SDL_GetDisplayUsableBounds(SDL_GetDisplayForWindow(window), &usable)) {
+    int top = 0, left = 0, bottom = 0, right = 0;
+    SDL_GetWindowBordersSize(window, &top, &left, &bottom, &right);
+    w = usable.w - left - right;
+    h = usable.h - top - bottom;
+    if (w < 0x400 || h < 0x300) {
+      w = 0x400; /* smaller displays scale the original size down */
+      h = 0x300;
+    }
+  }
+  *width = w & ~1;
+  *height = h & ~1;
+}
+
 static void init_duel_host(HINSTANCE instance)
 {
+  SDL_Window *window = shandalar_host_sdl_window();
+  int width;
+  int height;
+
   g_frontbuffer_direct_blit_enabled = 0;
   g_app_instance = instance;
 
-  global_screen_width = 0x400;
-  global_screen_height = 0x300;
+  choose_screen_size(&width, &height);
+  SDL_Log("Magic Duel: %dx%d screen", width, height);
+  shandalar_win32_set_desktop_size(width, height);
+  if (window) {
+    SDL_SetWindowSize(window, width, height);
+    SDL_SetWindowPosition(window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
+  }
+  global_screen_width = width;
+  global_screen_height = height;
   CreateGraphicsPage(0, global_screen_width, global_screen_height, -1);
   g_page0_window_bounds->max_x = global_screen_width - 1;
   g_page0_window_bounds->max_y = global_screen_height - 1;
