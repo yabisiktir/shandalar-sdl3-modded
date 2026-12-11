@@ -635,7 +635,10 @@ void shandalar_host_end_deckbuilder(void)
 void shandalar_host_begin_duel(void)
 {
   SDL_SetWindowTitle(g_window, "Magic: The Gathering");
-  SDL_SetRenderLogicalPresentation(g_renderer, 1024, 768,
+  /* The duel's windows are laid out on the virtual screen (1024x768 unless
+   * the host chose another size). */
+  SDL_SetRenderLogicalPresentation(g_renderer, GetSystemMetrics(SM_CXSCREEN),
+                                   GetSystemMetrics(SM_CYSCREEN),
                                    SDL_LOGICAL_PRESENTATION_LETTERBOX);
   SDL_StartTextInput(g_window);
   if (!shandalar_win32_imgui_init(g_window, g_renderer))
@@ -834,7 +837,7 @@ SDL_Window *shandalar_host_sdl_window(void)
 }
 
 /* Window controls drawn by the game itself (Magic.exe's shell): the game
- * screen stays 1024x768 and is scaled to the SDL window. */
+ * screen keeps its size and is scaled to the SDL window. */
 void shandalar_host_toggle_fullscreen(void)
 {
   if (g_window)
