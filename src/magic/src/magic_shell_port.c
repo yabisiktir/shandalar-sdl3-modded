@@ -16,6 +16,7 @@
 
 #undef LoadImage
 HANDLE LoadImage(const char *path, HPALETTE palette, int unused_width, int unused_height);
+extern char global_base_directory[0x105];
 
 /* ---- Emulated threads ---------------------------------------------------- */
 
@@ -108,22 +109,36 @@ BOOL SetThreadPriority(HANDLE thread, int priority)
 }
 
 
-/* ---- Opening files and apps with the Mac ---------------------------------- */
+/* ---- Opening files and programs -------------------------------------------- */
 
-/* "file://" URL for a path, legacy backslashes made slashes. */
+/* "file://" URL for a path, legacy backslashes made slashes. Relative paths
+ * are taken from the working directory (the game folder). */
 static int file_url(const char *path, char *url, size_t size)
 {
-  size_t used = SDL_strlcpy(url, "file://", size);
-  for (const char *p = path; *p && used + 4 < size; ++p) {
+  char absolute[1024];
+  size_t used;
+  const char *p;
+  const int has_drive = isalpha((unsigned char)path[0]) && path[1] == ':';
+  if (path[0] != '/' && path[0] != '\\' && !has_drive) {
+    char *cwd = SDL_GetCurrentDirectory();
+    if (!cwd)
+      return 0;
+    SDL_snprintf(absolute, sizeof(absolute), "%s%s", cwd, path);
+    SDL_free(cwd);
+    path = absolute;
+  }
+  /* "/dir/file" gives file:///dir/file; "C:/dir/file" needs the extra slash. */
+  used = SDL_strlcpy(url, path[0] == '/' || path[0] == '\\' ? "file://" : "file:///", size);
+  for (p = path; *p && used + 4 < size; ++p) {
     const unsigned char ch = (unsigned char)*p;
     if (ch == '\\')
       url[used++] = '/';
-    else if (isalnum(ch) || SDL_strchr("/-_.~", ch))
+    else if (isalnum(ch) || SDL_strchr("/-_.~:", ch))
       url[used++] = (char)ch;
     else
       used += (size_t)SDL_snprintf(url + used, size - used, "%%%02X", ch);
   }
-  if (used + 1 >= size)
+  if (*p)
     return 0;
   url[used] = '\0';
   return 1;
@@ -140,12 +155,13 @@ static int open_native_file(const char *path)
   return SDL_OpenURL(url);
 }
 
-/* An app bundle in the folder holding this one (e.g. Shandalar.app). */
-static int open_sibling_app(const char *app_name)
+/* Start Shandalar from next to this program. */
+static int open_shandalar(void)
 {
-  const char *base = SDL_GetBasePath(); /* .../Magic Duel.app/Contents/Resources/ */
+  const char *base = SDL_GetBasePath();
   char path[1024];
-  char *bundle;
+#ifdef SDL_PLATFORM_MACOS
+  char *bundle; /* base is ".../Magic Duel.app/Contents/Resources/" */
   if (!base)
     return 0;
   SDL_strlcpy(path, base, sizeof(path));
@@ -157,10 +173,33 @@ static int open_sibling_app(const char *app_name)
   if (!bundle)
     return 0;
   bundle[1] = '\0';
-  SDL_strlcat(path, app_name, sizeof(path));
+  SDL_strlcat(path, "Shandalar.app", sizeof(path));
   if (!SDL_GetPathInfo(path, NULL))
     return 0;
   return open_native_file(path);
+#else
+  const char *args[3];
+  SDL_Process *process;
+  if (!base)
+    return 0;
+#ifdef _WIN32
+  SDL_snprintf(path, sizeof(path), "%sshandalar.exe", base);
+#else
+  SDL_snprintf(path, sizeof(path), "%sshandalar", base);
+#endif
+  if (!SDL_GetPathInfo(path, NULL))
+    return 0;
+  args[0] = path;
+  args[1] = global_base_directory; /* the same game data */
+  args[2] = NULL;
+  process = SDL_CreateProcess(args, false);
+  if (!process) {
+    SDL_Log("Magic shell: cannot start %s: %s", path, SDL_GetError());
+    return 0;
+  }
+  SDL_DestroyProcess(process); /* it keeps running */
+  return 1;
+#endif
 }
 
 /* ---- Child processes and helpers ---------------------------------------- */
@@ -180,7 +219,7 @@ BOOL CreateProcessA(LPCSTR application, LPSTR command_line, void *process_attrib
   (void)startup;
   if (process)
     memset(process, 0, sizeof(*process));
-  /* "Write.exe ReadMe.txt": show the text file with the Mac's default app.
+  /* "Write.exe ReadMe.txt": show the text file with the system's default app.
    * The handles stay NULL, so the shell does not wait. */
   if (command_line && SDL_strcasestr(command_line, "Write.exe ")) {
     open_native_file(SDL_strcasestr(command_line, "Write.exe ") + strlen("Write.exe "));
@@ -193,9 +232,9 @@ BOOL CreateProcessA(LPCSTR application, LPSTR command_line, void *process_attrib
 UINT WinExec(LPCSTR command_line, UINT show)
 {
   (void)show;
-  /* "Shandalar.exe /MTGshell": start Shandalar.app from next to this app;
-   * the shell then closes as it did on Windows. */
-  if (command_line && SDL_strcasestr(command_line, "Shandalar.exe") && open_sibling_app("Shandalar.app"))
+  /* "Shandalar.exe /MTGshell": start Shandalar from next to this program; the
+   * shell then closes as it did on Windows. */
+  if (command_line && SDL_strcasestr(command_line, "Shandalar.exe") && open_shandalar())
     return 33;
   SDL_Log("Magic shell: not running %s", command_line ? command_line : "(null)");
   return 2; /* ERROR_FILE_NOT_FOUND */
@@ -496,10 +535,12 @@ LONG RegOpenKeyA(HKEY key, LPCSTR subkey, HKEY *result)
   return RegOpenKeyExA(key, subkey, 0, KEY_ALL_ACCESS, result);
 }
 
+#ifndef _WIN32
 void _tzset(void)
 {
   tzset();
 }
+#endif
 
 /* ---- Open dialog ---------------------------------------------------------- */
 

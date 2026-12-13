@@ -45,12 +45,15 @@ typedef struct sealed_deck_tournament_t
   int opponents_in_progress;
 } sealed_deck_tournament_t;
 
-/* 32-bit layout of the original binary; pointers are wider on 64-bit. */
+/* 32-bit layout of the original binary; pointers are wider on 64-bit, and
+ * the Win32 shim's CRITICAL_SECTION is smaller than the real one. */
 #if !defined(MAGIC_SHELL_PORT) || UINTPTR_MAX == 0xffffffffu
 STATIC_ASSERT(sizeof(sealed_deck_player_t) == 0x12a8,
               sealed_deck_player_wrong_size);
+#ifndef MAGIC_SHELL_PORT
 STATIC_ASSERT(sizeof(sealed_deck_tournament_t) == 0x4ae64,
               sealed_deck_tournament_wrong_size);
+#endif
 STATIC_ASSERT(offsetof(sealed_deck_player_t, art) == 0x2fc,
               sealed_deck_player_art_wrong_offset);
 STATIC_ASSERT(offsetof(sealed_deck_player_t, packs) == 0x308,
