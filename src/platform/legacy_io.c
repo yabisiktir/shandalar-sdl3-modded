@@ -451,6 +451,17 @@ static int resolve_case_insensitive_components(const char *current,
   if (component[0] == '\0' || strcmp(component, ".") == 0)
     return resolve_case_insensitive_components(current, next, out, out_size);
 
+  /* Take the name as given if it is there. Besides being quicker, this gets
+   * past folders that may be entered but not listed, such as "/" on Android. */
+  {
+    char exact[1024];
+    int written = snprintf(exact, sizeof(exact), "%s/%s",
+                           strcmp(current, "/") == 0 ? "" : current, component);
+    if (written > 0 && (size_t)written < sizeof(exact) && access(exact, F_OK) == 0 &&
+        resolve_case_insensitive_components(exact, next, out, out_size))
+      return 1;
+  }
+
   dir = opendir(current);
   if (!dir)
     return 0;
@@ -497,6 +508,20 @@ static int resolve_case_insensitive_path(const char *path, char *out, size_t out
     current = ".";
   }
   return resolve_case_insensitive_components(current, cursor, out, out_size);
+}
+
+const char *shandalar_sdl_path(const char *path, char *out, size_t out_size)
+{
+#ifdef __ANDROID__
+  char folder[1024];
+  if (path && path[0] != '/' && getcwd(folder, sizeof(folder)) &&
+      (size_t)snprintf(out, out_size, "%s/%s", folder, path) < out_size)
+    return out;
+#else
+  (void)out;
+  (void)out_size;
+#endif
+  return path;
 }
 
 int shandalar_resolve_existing_path(const char *path, char *out, size_t out_size)

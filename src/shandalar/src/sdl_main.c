@@ -17,6 +17,15 @@
 #include "statwin/statwin.h"
 #include "shandalar_internal.h"
 
+#ifdef __ANDROID__
+#include <SDL3/SDL_main.h> /* main() is called by SDL's activity */
+#include "android_host.h"
+#define SDL_PollEvent shandalar_android_poll_event
+#define GAME_WINDOW_FLAGS (SDL_WINDOW_RESIZABLE | SDL_WINDOW_FULLSCREEN)
+#else
+#define GAME_WINDOW_FLAGS SDL_WINDOW_RESIZABLE
+#endif
+
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
 
@@ -77,6 +86,20 @@ static int g_texture_height;
 static int g_facemaker_host_active;
 static int g_deckbuilder_host_active;
 static int g_duel_host_active;
+
+/* The games take typed text at any time. Not on Android, where this opens the
+ * on-screen keyboard: there text boxes ask for it (android_host.h). */
+static void start_text_input(void)
+{
+#ifndef __ANDROID__
+  SDL_StartTextInput(g_window);
+#endif
+}
+
+static void stop_text_input(void)
+{
+  SDL_StopTextInput(g_window);
+}
 
 static void handle_window_close(const SDL_Event *event)
 {
@@ -576,7 +599,7 @@ int shandalar_host_run_facemaker(const char *asset_root, const char *writable_ro
   SDL_SetWindowTitle(g_window, "Magic: Facemaker");
   SDL_SetRenderLogicalPresentation(g_renderer, 1024, 768,
                                    SDL_LOGICAL_PRESENTATION_LETTERBOX);
-  SDL_StartTextInput(g_window);
+  start_text_input();
   if (!shandalar_win32_sdl_compositor_init(g_renderer))
     return 0;
 
@@ -605,8 +628,8 @@ int shandalar_host_run_facemaker(const char *asset_root, const char *writable_ro
   global_main_hdc = shandalar_hdc;
   global_screen_width = shandalar_width;
   global_screen_height = shandalar_height;
-  SDL_StopTextInput(g_window);
-  SDL_StartTextInput(g_window);
+  stop_text_input();
+  start_text_input();
   SDL_SetWindowTitle(g_window, "Magic: Shandalar");
   SDL_SetRenderLogicalPresentation(g_renderer, global_screen_width, global_screen_height,
                                    SDL_LOGICAL_PRESENTATION_LETTERBOX);
@@ -618,7 +641,7 @@ void shandalar_host_begin_deckbuilder(void)
   SDL_SetWindowTitle(g_window, "Magic: Deck Builder");
   SDL_SetRenderLogicalPresentation(g_renderer, 1024, 768,
                                    SDL_LOGICAL_PRESENTATION_LETTERBOX);
-  SDL_StartTextInput(g_window);
+  start_text_input();
   if (!shandalar_win32_imgui_init(g_window, g_renderer))
   {
     printf("shandalar: deckbuilder imgui init failed\n");
@@ -636,8 +659,8 @@ void shandalar_host_end_deckbuilder(void)
   shandalar_win32_clear_quit_message();
   shandalar_deck_imgui_interaction_shutdown();
   shandalar_win32_imgui_shutdown();
-  SDL_StopTextInput(g_window);
-  SDL_StartTextInput(g_window);
+  stop_text_input();
+  start_text_input();
   SDL_SetWindowTitle(g_window, "Magic: Shandalar");
   SDL_SetRenderLogicalPresentation(g_renderer, global_screen_width, global_screen_height,
                                    SDL_LOGICAL_PRESENTATION_LETTERBOX);
@@ -651,7 +674,7 @@ void shandalar_host_begin_duel(void)
   SDL_SetRenderLogicalPresentation(g_renderer, GetSystemMetrics(SM_CXSCREEN),
                                    GetSystemMetrics(SM_CYSCREEN),
                                    SDL_LOGICAL_PRESENTATION_LETTERBOX);
-  SDL_StartTextInput(g_window);
+  start_text_input();
   if (!shandalar_win32_imgui_init(g_window, g_renderer))
   {
     printf("shandalar: duel imgui init failed\n");
@@ -668,11 +691,38 @@ void shandalar_host_end_duel(void)
   shandalar_win32_set_pump_proc(pump_shandalar_win32_ui);
   shandalar_win32_clear_quit_message();
   shandalar_win32_imgui_shutdown();
-  SDL_StopTextInput(g_window);
-  SDL_StartTextInput(g_window);
+  stop_text_input();
+  start_text_input();
   SDL_SetWindowTitle(g_window, "Magic: Shandalar");
   SDL_SetRenderLogicalPresentation(g_renderer, global_screen_width, global_screen_height,
                                    SDL_LOGICAL_PRESENTATION_LETTERBOX);
+}
+
+/* Typed text waiting for the game. Its own key "queue" returns the newest key
+ * first, which jumbles letters that arrive together, so it gets one at a time. */
+static int g_typed_keys[64];
+static int g_typed_count;
+static Uint64 g_typed_at;
+
+static void add_typed_key(int key)
+{
+  if (g_typed_count < (int)SDL_arraysize(g_typed_keys))
+    g_typed_keys[g_typed_count++] = key;
+  g_typed_at = SDL_GetTicks();
+}
+
+static void hand_over_typed_key(void)
+{
+  if (g_typed_count == 0)
+    return;
+  if (SDL_GetTicks() - g_typed_at > 2000) {
+    g_typed_count = 0; /* this screen takes no text */
+    return;
+  }
+  if (g_key_input_queue_count > 0)
+    return;
+  PushQueuedKeyInput(g_typed_keys[0]);
+  SDL_memmove(&g_typed_keys[0], &g_typed_keys[1], (size_t)--g_typed_count * sizeof(g_typed_keys[0]));
 }
 
 void shandalar_host_pump(void)
@@ -760,7 +810,9 @@ void shandalar_host_pump(void)
         key = (event.key.mod & SDL_KMOD_SHIFT) ? 0x0f0f : 0x0f09;
       else
         key = legacy_key(event.key.key);
-      if (key)
+      if (key && g_typed_count > 0)
+        add_typed_key(key); /* after the text before it */
+      else if (key)
         PushQueuedKeyInput(key);
       break;
     }
@@ -819,11 +871,18 @@ void shandalar_host_pump(void)
       break;
     }
     case SDL_EVENT_TEXT_INPUT:
-      if (event.text.text && event.text.text[0])
-        PushQueuedKeyInput((unsigned char)event.text.text[0]);
+    {
+      /* Touch keyboards and input methods send several characters at once. */
+      const char *text = event.text.text;
+      Uint32 character;
+      while (text && (character = SDL_StepUTF8(&text, NULL)) != 0)
+        if (character < 0x100)
+          add_typed_key((int)character);
+    }
       break;
     }
   }
+  hand_over_typed_key();
   shandalar_win32_runtime_tick();
   shandalar_win32_mm_timers_tick();
   shandalar_assets_update();
@@ -891,6 +950,11 @@ int main(int argc, char **argv)
     asset_root = SHANDALAR_NATIVE_ASSET_ROOT;
 #endif
   SDL_SetHint(SDL_HINT_APP_ID, "shandalar");
+#ifdef __ANDROID__
+  /* android_host.c makes the mouse input, and Back is Escape. */
+  SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
+  SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");
+#endif
   if (!SDL_Init(SDL_INIT_VIDEO))
     return 1;
   if (!shandalar_runtime_init(asset_root))
@@ -905,7 +969,7 @@ int main(int argc, char **argv)
 #else
   if (!SDL_CreateWindowAndRenderer("Magic: Shandalar", global_screen_width,
 #endif
-                                   global_screen_height, SDL_WINDOW_RESIZABLE,
+                                   global_screen_height, GAME_WINDOW_FLAGS,
                                    &g_window, &g_renderer))
     return 1;
   if (icon_path && icon_path[0]) {
@@ -920,12 +984,14 @@ int main(int argc, char **argv)
   if (!ensure_framebuffer(global_screen_width, global_screen_height))
     return 1;
   statwin_set_renderer(g_renderer);
-  SDL_StartTextInput(g_window);
+  start_text_input();
   shandalar_win32_set_pump_proc(pump_shandalar_win32_ui);
 #ifdef SHANDALAR_STANDALONE_DUEL
   (void)cmd_line;
   result = magic_shell_port_main((HINSTANCE)1, SW_SHOW, argc, argv);
 #else
+  if (!FileExists("decks\\0179.dck"))
+    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, "Shandalar", SHANDALAR_DECKS_MISSING, g_window);
   result = WinMain((HINSTANCE)1, (HINSTANCE)0, cmd_line, SW_SHOW);
 #endif
   shandalar_win32_set_pump_proc(NULL);

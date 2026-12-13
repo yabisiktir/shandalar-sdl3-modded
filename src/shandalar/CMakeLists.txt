@@ -73,6 +73,7 @@ add_library(shandalar_duel_engine STATIC
   src/adventureListPicker.c
   src/iniFile.c
   src/magic_runtime.c
+  src/android_host.c
   src/modded_card_rendering.c
   src/manalinkeh_host_abi.c
   src/manalinkeh_host_bridge.c
@@ -86,7 +87,15 @@ add_library(shandalar_duel_engine STATIC
   ../magic/src/carddata.c
   ../magic/src/duel_host.c
 )
-add_executable(shandalar src/sdl_main.c)
+# On Android SDL's activity loads the game as a shared library.
+if(ANDROID)
+  add_library(shandalar SHARED src/sdl_main.c)
+  # Passed in by the activity; the build machine's folder means nothing there.
+  set(SHANDALAR_DEFAULT_ASSET_ROOT ".")
+else()
+  add_executable(shandalar src/sdl_main.c)
+  set(SHANDALAR_DEFAULT_ASSET_ROOT "${SHANDALAR_MODDED_ASSET_DIR}")
+endif()
 target_link_libraries(shandalar PRIVATE shandalar_duel_engine)
 if(WIN32 AND NOT EMSCRIPTEN)
   set_target_properties(shandalar PROPERTIES
@@ -118,7 +127,7 @@ add_dependencies(shandalar_duel_engine shandalar_version_header_target)
 target_compile_definitions(shandalar_duel_engine PUBLIC
   MODERN_FIXES
   SHANDALAR
-  SHANDALAR_NATIVE_ASSET_ROOT="${SHANDALAR_MODDED_ASSET_DIR}"
+  SHANDALAR_NATIVE_ASSET_ROOT="${SHANDALAR_DEFAULT_ASSET_ROOT}"
   LoadPcxIntoPageNoPalette=ShandalarLoadPcxIntoPageNoPalette
 )
 if(MSVC)
@@ -277,12 +286,19 @@ if(EMSCRIPTEN)
   endif()
 endif()
 
-install(TARGETS shandalar RUNTIME DESTINATION .)
+if(NOT ANDROID)
+  install(TARGETS shandalar RUNTIME DESTINATION .)
+endif()
 
 # Magic Duel: Magic.exe's original shell (start screen, Solo Duel, Gauntlet,
 # Sealed Deck, screen names) on the same duel engine, without the adventure.
 include("${SHANDALAR_SRC_ROOT}/magic/shell_sources.cmake")
-add_executable(magic-duel
+if(ANDROID)
+  add_library(magic-duel SHARED)
+else()
+  add_executable(magic-duel)
+endif()
+target_sources(magic-duel PRIVATE
   src/sdl_main.c
   src/magic_shell_host.c
   ../deckdll/src/checks.c
@@ -325,7 +341,9 @@ endif()
 if(EMSCRIPTEN)
   set_target_properties(magic-duel PROPERTIES EXCLUDE_FROM_ALL TRUE)
 endif()
-install(TARGETS magic-duel RUNTIME DESTINATION .)
+if(NOT ANDROID)
+  install(TARGETS magic-duel RUNTIME DESTINATION .)
+endif()
 
 if(APPLE AND NOT EMSCRIPTEN)
   # NAME.app: the binary plus a launcher that chooses the game data and keeps

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="duel_name">Magic Duel</string>
+    <string name="adventure_name">Shandalar</string>
+    <string name="need_data">The game data is not on this device yet.\n\nMake a zip of your Manalink game folder (the one with Cards.dat in it), copy it to this device, and choose it here. It needs about 2.5 GB of free space while copying.</string>
+    <string name="choose_zip">Choose zip file</string>
+    <string name="no_file_picker">This device has no app for choosing files.</string>
+    <string name="unpacking">Unpacking the game data. This happens only once and takes a few minutes; please keep the app open.</string>
+    <string name="try_again">Try again</string>
+    <string name="no_space">not enough free space. It needs %1$d MB.</string>
+    <string name="copying">Copying the game data…</string>
+    <string name="copied">Copying the game data… %1$d files</string>
+    <string name="copy_failed">That did not work: %1$s</string>
+    <string name="not_game_data">there is no Cards.dat in the zip.</string>
+    <string name="save_title">Save game</string>
+    <string name="save">Save</string>
+    <string name="load_title">Load saved game</string>
+    <string name="no_saves">There are no saved games of this kind yet.</string>
+</resources>

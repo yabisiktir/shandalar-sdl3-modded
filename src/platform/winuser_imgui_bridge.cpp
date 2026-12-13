@@ -14,6 +14,10 @@
 #include <vector>
 #include <climits>
 
+#ifndef _WIN32
+extern "C" int shandalar_resolve_existing_path(const char *path, char *out, size_t out_size);
+#endif
+
 namespace {
 
 SDL_Renderer *g_renderer;
@@ -375,6 +379,19 @@ ImFont *dialog_control_font(HWND window)
   return nullptr;
 }
 
+/* ImGui opens the file itself, so find its spelling on case-sensitive disks. */
+void resolve_font_path(char *path, size_t size)
+{
+#ifndef _WIN32
+  char resolved[1024];
+  if (shandalar_resolve_existing_path(path, resolved, sizeof(resolved)))
+    SDL_strlcpy(path, resolved, size);
+#else
+  (void)path;
+  (void)size;
+#endif
+}
+
 /* Between frames only: the atlas cannot change while a frame is built. */
 void load_pending_fonts()
 {
@@ -386,6 +403,7 @@ void load_pending_fonts()
     if (font_root && *font_root) {
       char path[1024];
       SDL_snprintf(path, sizeof(path), "%s/%s", font_root, pending.file);
+      resolve_font_path(path, sizeof(path));
       pending.font = io.Fonts->AddFontFromFileTTF(
           path, static_cast<float>(pending.pixel_size));
     }
@@ -1953,6 +1971,26 @@ void draw_controls(void)
 
 }  // namespace
 
+#ifdef __ANDROID__
+/* Android slides the window so that the on-screen keyboard does not cover the
+ * text being typed. Tell it where that is on the screen, not in the game. */
+static void (*g_backend_set_ime_data)(ImGuiContext *, ImGuiViewport *, ImGuiPlatformImeData *);
+
+static void set_ime_data(ImGuiContext *context, ImGuiViewport *viewport,
+                         ImGuiPlatformImeData *data)
+{
+  ImGuiPlatformImeData window_data = *data;
+  float x, top, bottom;
+  if (SDL_RenderCoordinatesToWindow(g_renderer, data->InputPos.x, data->InputPos.y, &x, &top) &&
+      SDL_RenderCoordinatesToWindow(g_renderer, data->InputPos.x,
+                                    data->InputPos.y + data->InputLineHeight, &x, &bottom)) {
+    window_data.InputPos = ImVec2(x, top);
+    window_data.InputLineHeight = bottom - top;
+  }
+  g_backend_set_ime_data(context, viewport, &window_data);
+}
+#endif
+
 extern "C" int shandalar_win32_imgui_init(SDL_Window *window, SDL_Renderer *renderer)
 {
   IMGUI_CHECKVERSION();
@@ -1967,14 +2005,21 @@ extern "C" int shandalar_win32_imgui_init(SDL_Window *window, SDL_Renderer *rend
     if (font_root && *font_root) {
       char path[1024];
       SDL_snprintf(path, sizeof(path), "%s/%s", font_root, candidate.file);
+      resolve_font_path(path, sizeof(path));
       candidate.font = io.Fonts->AddFontFromFileTTF(
           path, static_cast<float>(candidate.pixel_size));
     }
   }
   g_renderer = renderer;
-  return shandalar_win32_sdl_compositor_init(renderer) &&
-         ImGui_ImplSDL3_InitForSDLRenderer(window, renderer) &&
-         ImGui_ImplSDLRenderer3_Init(renderer);
+  if (!shandalar_win32_sdl_compositor_init(renderer) ||
+      !ImGui_ImplSDL3_InitForSDLRenderer(window, renderer) ||
+      !ImGui_ImplSDLRenderer3_Init(renderer))
+    return 0;
+#ifdef __ANDROID__
+  g_backend_set_ime_data = ImGui::GetPlatformIO().Platform_SetImeDataFn;
+  ImGui::GetPlatformIO().Platform_SetImeDataFn = set_ime_data;
+#endif
+  return 1;
 }
 
 extern "C" int shandalar_win32_imgui_process_event(SDL_Renderer *renderer,

@@ -13,6 +13,9 @@ unsigned short WINAPI RtlCaptureStackBackTrace(DWORD FramesToSkip, DWORD FramesT
                                              void **BackTrace, DWORD *BackTraceHash);
 #  define CaptureStackBackTrace RtlCaptureStackBackTrace
 #endif
+#elif defined(__ANDROID__)
+/* libc's backtrace() needs Android 13. */
+#define CaptureStackBackTrace(skip, count, frames, hash) ((void)(frames), 0)
 #elif !defined(__EMSCRIPTEN__)
 /* macOS and Linux: libc's backtrace() replaces the Win32 capture call. */
 #include <execinfo.h>
