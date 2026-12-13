@@ -42,6 +42,17 @@ static void choose_screen_size(int *width, int *height)
   SDL_Rect usable;
   int w = 0x400;
   int h = 0x300;
+#ifdef __ANDROID__
+  /* A device's pixels are small: keep the original height, which makes text
+   * and cards readable, and use the display's full width. */
+  if (!setting && SDL_GetDisplayBounds(SDL_GetDisplayForWindow(window), &usable) &&
+      usable.w > 0 && usable.h > 0) {
+    /* Landscape, even if the device was held upright at the start. */
+    const int full = h * SDL_max(usable.w, usable.h) / SDL_min(usable.w, usable.h);
+    /* Wider than 16:9, the pages' labels run into each other. */
+    w = SDL_clamp(full, w, h * 16 / 9);
+  } else
+#endif
   if (setting && SDL_sscanf(setting, "%dx%d", &w, &h) == 2 && w >= 640 && h >= 480) {
     /* as given */
   } else if (window &&

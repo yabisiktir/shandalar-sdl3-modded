@@ -308,7 +308,8 @@ static int poll_dismiss_event(void)
       return 1;
     }
     if (event.type == SDL_EVENT_KEY_DOWN ||
-        event.type == SDL_EVENT_MOUSE_BUTTON_UP)
+        event.type == SDL_EVENT_MOUSE_BUTTON_UP ||
+        event.type == SDL_EVENT_FINGER_UP)
       return 1;
   }
   return 0;

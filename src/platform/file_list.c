@@ -7,6 +7,8 @@
 typedef struct ListBuilder {
   ShandalarFileList *list;
   const char *pattern;
+  size_t mod_count; /* names from the mod, which disk files do not repeat */
+  int from_disk;
   int failed;
 } ListBuilder;
 
@@ -33,7 +35,9 @@ static int append_name(void *context, const char *name)
   char *copy;
   size_t i;
   if (!wildcard_matches(builder->pattern, name)) return 1;
-  for (i = 0; i < list->count; ++i)
+  /* Folders such as the card art hold tens of thousands of files, too many to
+   * compare each with all the others; sorting finds those repeats later. */
+  for (i = 0; i < (builder->from_disk ? builder->mod_count : list->count); ++i)
     if (!SDL_strcasecmp(list->names[i], name)) return 1;
   copy = SDL_strdup(name);
   if (!copy) { builder->failed = 1; return 0; }
@@ -61,6 +65,20 @@ static SDL_EnumerationResult SDLCALL append_disk_file(void *context,
   }
   SDL_free(path);
   return SDL_ENUM_CONTINUE;
+}
+
+/* Names that differ only in case, on file systems that tell them apart. */
+static void drop_repeated_names(ShandalarFileList *list)
+{
+  size_t kept = 0;
+  size_t i;
+  for (i = 0; i < list->count; ++i) {
+    if (kept > 0 && !SDL_strcasecmp(list->names[kept - 1], list->names[i]))
+      SDL_free(list->names[i]);
+    else
+      list->names[kept++] = list->names[i];
+  }
+  list->count = kept;
 }
 
 static int compare_names(const void *a, const void *b)
@@ -91,20 +109,29 @@ int shandalar_list_files(const char *pattern, ShandalarFileList *list)
   else { directory = "."; wildcard = path; }
   builder.list = list;
   builder.pattern = wildcard;
+  builder.mod_count = 0;
+  builder.from_disk = 0;
   builder.failed = 0;
   shandalar_mod_enumerate(directory, append_name, &builder);
+  builder.mod_count = list->count;
+  builder.from_disk = 1;
 #ifndef _WIN32
   {
     char resolved[2048];
+    char absolute[2048];
     if (shandalar_resolve_existing_path(directory, resolved, sizeof(resolved)))
-      SDL_EnumerateDirectory(resolved, append_disk_file, &builder);
+      SDL_EnumerateDirectory(shandalar_sdl_path(resolved, absolute, sizeof(absolute)),
+                             append_disk_file, &builder);
   }
 #else
   SDL_EnumerateDirectory(directory, append_disk_file, &builder);
 #endif
   SDL_free(path);
   if (builder.failed) { shandalar_free_file_list(list); return 0; }
-  if (list->count > 1) SDL_qsort(list->names, list->count, sizeof(*list->names), compare_names);
+  if (list->count > 1) {
+    SDL_qsort(list->names, list->count, sizeof(*list->names), compare_names);
+    drop_repeated_names(list);
+  }
   return 1;
 }
 
@@ -119,12 +146,19 @@ int shandalar_io_findnext(intptr_t handle, ShandalarFindData *data)
   FindFiles *state = (FindFiles *)handle;
   SDL_PathInfo info;
   char *path = NULL;
+  const char *disk_path;
   if (!state || handle == -1 || !data || state->index >= state->list.count) return -1;
   SDL_strlcpy(data->name, state->list.names[state->index++], sizeof(data->name));
   data->time_write = 0;
   if (SDL_asprintf(&path, "%s/%s", state->directory, data->name) >= 0) {
+#ifndef _WIN32
+    char absolute[2048];
+    disk_path = shandalar_sdl_path(path, absolute, sizeof(absolute));
+#else
+    disk_path = path;
+#endif
     if (shandalar_mod_contains(path)) data->time_write = SDL_MAX_SINT64;
-    else if (SDL_GetPathInfo(path, &info)) data->time_write = info.modify_time / SDL_NS_PER_SECOND;
+    else if (SDL_GetPathInfo(disk_path, &info)) data->time_write = info.modify_time / SDL_NS_PER_SECOND;
     SDL_free(path);
   }
   return 0;

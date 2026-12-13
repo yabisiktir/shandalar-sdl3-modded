@@ -1,0 +1,194 @@
+#!/usr/bin/env bash
+# Build the current checkout into build-android/shandalar.apk: Magic Duel and
+# Shandalar for Android 7 and newer; with --bundle-assets also into
+# shandalar-full.apk, which has the game data inside. Runs on macOS and Linux.
+set -euo pipefail
+
+repo_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+build_dir="$repo_dir/build-android"
+package=dev.shandalar
+min_sdk=24
+abis=${SHANDALAR_ANDROID_ABIS:-arm64-v8a}
+install=0
+push_data=0
+bundle_assets=0
+
+usage() {
+  echo "Usage: $0 [--bundle-assets] [--install] [--push-data]"
+  echo "Builds build-android/shandalar.apk, without the game data: the app asks for a"
+  echo "zip of the Manalink folder when it first starts."
+  echo "  --bundle-assets  also build build-android/shandalar-full.apk, which brings the"
+  echo "                   game data and unpacks it at the first start"
+  echo "  --install        install the APK (the full one if it was built) on the connected"
+  echo "                   device or running emulator"
+  echo "  --push-data      also copy the game data to it; quicker than the full APK to"
+  echo "                   update the program, but slower to copy"
+  echo "  SHANDALAR_ASSET_DIR         game data folder (default: ../Manalink)"
+  echo "  SHANDALAR_EXTRA_ASSET_DIR   a Shandalar installation to take what is missing there"
+  echo "                              from; Manalink's data is not enough for the adventure"
+  echo "  SHANDALAR_ANDROID_ABIS      space-separated ABIs (default: arm64-v8a;"
+  echo "                              also x86_64, armeabi-v7a)"
+  echo "  SHANDALAR_ANDROID_KEYSTORE, SHANDALAR_ANDROID_KEYSTORE_PASS,"
+  echo "  SHANDALAR_ANDROID_KEY_ALIAS signing key (default: Android's debug key)"
+  echo "  ANDROID_HOME                Android SDK, with an NDK, platform and build tools"
+  echo "  ANDROID_SERIAL              which device, if there are several"
+}
+for arg in "$@"; do
+  case $arg in
+    --help) usage; exit 0 ;;
+    --install) install=1 ;;
+    --bundle-assets) bundle_assets=1 ;;
+    --push-data) install=1; push_data=1 ;;
+    *) echo "Unexpected argument: $arg" >&2; usage >&2; exit 2 ;;
+  esac
+done
+if (( bundle_assets && push_data )); then
+  echo "Use either --bundle-assets or --push-data." >&2
+  exit 2
+fi
+
+fail() { echo "$*" >&2; exit 1; }
+latest() { # newest entry of a directory, by version number
+  ls -1 "$1" 2>/dev/null | sort -V | tail -1
+}
+
+sdk=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}
+for candidate in "$HOME/Library/Android/sdk" "$HOME/Android/Sdk"; do
+  [[ -z $sdk && -d $candidate ]] && sdk=$candidate
+done
+[[ -n $sdk && -d $sdk ]] || fail "Android SDK not found: set ANDROID_HOME."
+ndk=${ANDROID_NDK_HOME:-$sdk/ndk/$(latest "$sdk/ndk")}
+toolchain="$ndk/build/cmake/android.toolchain.cmake"
+[[ -f $toolchain ]] || fail "Android NDK not found: install one with Android Studio's SDK Manager (tested: 28.2.13676358) or set ANDROID_NDK_HOME."
+build_tools_version=$(latest "$sdk/build-tools")
+[[ -n $build_tools_version ]] || fail "Android build tools not found in $sdk/build-tools."
+tools="$sdk/build-tools/$build_tools_version"
+platform=$(ls -1d "$sdk"/platforms/android-[0-9]* 2>/dev/null | sort -V | tail -1)
+[[ -f $platform/android.jar ]] || fail "No Android platform in $sdk/platforms."
+target_sdk=${platform##*-}
+target_sdk=${target_sdk%%.*}
+for command in cmake ninja java javac keytool zip git python3; do
+  command -v "$command" >/dev/null 2>&1 || fail "Missing required command: $command"
+done
+
+asset_dirs=()
+if (( bundle_assets || push_data )); then
+  asset_dirs=("${SHANDALAR_ASSET_DIR:-$repo_dir/../Manalink}")
+  [[ -n ${SHANDALAR_EXTRA_ASSET_DIR:-} ]] && asset_dirs+=("$SHANDALAR_EXTRA_ASSET_DIR")
+  for dir in "${asset_dirs[@]}"; do
+    [[ -d $dir ]] || fail "Assets directory is missing: $dir"
+  done
+fi
+
+# Native libraries, one build per ABI.
+apk_dir="$build_dir/apk"
+rm -rf "$apk_dir"
+mkdir -p "$apk_dir"
+for abi in $abis; do
+  native="$build_dir/$abi"
+  cmake -S "$repo_dir" -B "$native" -G Ninja \
+    -DCMAKE_TOOLCHAIN_FILE="$toolchain" \
+    -DANDROID_ABI="$abi" \
+    -DANDROID_PLATFORM="android-$min_sdk" \
+    -DANDROID_STL=c++_static \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DSHANDALAR_BUILD_FACEMAKER=OFF \
+    -DSHANDALAR_BUILD_SHANDALAR=ON \
+    -DSHANDALAR_BUILD_TESTS=OFF
+  cmake --build "$native" --parallel --target shandalar magic-duel
+  mkdir -p "$apk_dir/lib/$abi"
+  cp "$native/src/shandalar/libshandalar.so" "$native/src/shandalar/libmagic-duel.so" \
+    "$native/_deps/sdl3-build/libSDL3.so" "$apk_dir/lib/$abi/"
+  strip=("$ndk"/toolchains/llvm/prebuilt/*/bin/llvm-strip)
+  "${strip[0]}" --strip-unneeded "$apk_dir/lib/$abi"/*.so
+  sdl_source=$(sed -n 's/^FETCHCONTENT_SOURCE_DIR_SDL3:PATH=//p' "$native/CMakeCache.txt")
+  sdl_source=${sdl_source:-$native/_deps/sdl3-src}
+done
+
+# Resources, then our and SDL's Java classes.
+work="$build_dir/java"
+rm -rf "$work"
+mkdir -p "$work/generated" "$work/classes"
+version=$(git -C "$repo_dir" describe --tags --always 2>/dev/null || echo dev)
+version_code=$(git -C "$repo_dir" rev-list --count HEAD 2>/dev/null || echo 1)
+"$tools/aapt2" compile --dir "$repo_dir/src/android/res" -o "$work/resources.zip"
+"$tools/aapt2" link "$work/resources.zip" \
+  --manifest "$repo_dir/src/android/AndroidManifest.xml" \
+  -I "$platform/android.jar" \
+  --min-sdk-version "$min_sdk" --target-sdk-version "$target_sdk" \
+  --version-code "$version_code" --version-name "$version" \
+  --java "$work/generated" -o "$work/base.apk"
+find "$repo_dir/src/android/java" "$work/generated" \
+  "$sdl_source/android-project/app/src/main/java" -name '*.java' > "$work/sources.txt"
+# Paths with spaces need quoting in a javac argument file.
+sed 's/.*/"&"/' "$work/sources.txt" > "$work/sources.args"
+# -parameters: d8 before build tools 35 stops at unnamed ones from JDK 21+.
+javac -nowarn -Xlint:-options -parameters --release 11 -encoding UTF-8 \
+  -classpath "$platform/android.jar" -d "$work/classes" "@$work/sources.args"
+(cd "$work/classes" && zip -qr ../classes.jar .)
+"$tools/d8" --release --min-api "$min_sdk" --lib "$platform/android.jar" \
+  --output "$apk_dir" "$work/classes.jar"
+
+# Package and sign.
+keystore=${SHANDALAR_ANDROID_KEYSTORE:-$HOME/.android/debug.keystore}
+key_pass=${SHANDALAR_ANDROID_KEYSTORE_PASS:-android}
+key_alias=${SHANDALAR_ANDROID_KEY_ALIAS:-androiddebugkey}
+if [[ ! -f $keystore ]]; then
+  [[ -z ${SHANDALAR_ANDROID_KEYSTORE:-} ]] || fail "Signing key not found: $keystore"
+  mkdir -p "$(dirname -- "$keystore")"
+  keytool -genkeypair -keystore "$keystore" -storepass android -keypass android \
+    -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 \
+    -dname "CN=Android Debug,O=Android,C=US"
+fi
+export SHANDALAR_KEY_PASS="$key_pass" # not on the command line, where others can see it
+sign() { # unsigned.apk signed.apk
+  "$tools/zipalign" -f 4 "$1" "$work/aligned.apk"
+  "$tools/apksigner" sign --ks "$keystore" --ks-key-alias "$key_alias" \
+    --ks-pass env:SHANDALAR_KEY_PASS --key-pass env:SHANDALAR_KEY_PASS \
+    --v4-signing-enabled false --out "$2" "$work/aligned.apk"
+  rm -f "$work/aligned.apk"
+  echo "Built $2 ($(du -h "$2" | cut -f1 | tr -d ' '))"
+}
+cp "$work/base.apk" "$work/unsigned.apk"
+(cd "$apk_dir" && zip -qr "$work/unsigned.apk" classes*.dex lib)
+sign "$work/unsigned.apk" "$build_dir/shandalar.apk"
+install_apk="$build_dir/shandalar.apk"
+
+if (( bundle_assets )); then
+  bundle="$build_dir/bundle"
+  mkdir -p "$bundle/assets"
+  python3 "$repo_dir/tools/pack_game_data.py" --zip "$bundle/assets/gamedata.zip" \
+    --info "$bundle/assets/gamedata.properties" "${asset_dirs[@]}"
+  # Stored: the zip is compressed already.
+  (cd "$bundle" && zip -q0 "$work/unsigned.apk" assets/gamedata.zip assets/gamedata.properties)
+  sign "$work/unsigned.apk" "$build_dir/shandalar-full.apk"
+  install_apk="$build_dir/shandalar-full.apk"
+fi
+rm -f "$work/unsigned.apk"
+
+if (( install )); then
+  adb="$sdk/platform-tools/adb"
+  "$adb" install -r "$install_apk"
+fi
+if (( push_data )); then
+  data="/sdcard/Android/data/$package/files"
+  stage="$build_dir/push"
+  python3 "$repo_dir/tools/pack_game_data.py" --stage "$stage" "${asset_dirs[@]}"
+  echo "Copying the game data; this takes a few minutes."
+  "$adb" shell "mkdir -p $data && rm -rf $data/assets.part && mkdir $data/assets.part"
+  # "adb push" may not create folders here, but the shell may.
+  (cd "$stage" && find . -type d | sed "s|.*|mkdir -p '$data/assets.part/&'|") > "$work/folders.sh"
+  "$adb" shell < "$work/folders.sh"
+  # Not a tar through "adb shell" or "exec-in": piping this much into them can hang.
+  if ! "$adb" push "$stage/." "$data/assets.part/" | tail -1; then
+    rm -rf "$stage"
+    "$adb" shell "rm -rf $data/assets.part" || true
+    fail "Copying failed. The device needs room for the new game data beside any old one."
+  fi
+  rm -rf "$stage"
+  # These files belong to adb's user. The app must read them and save decks; the
+  # folder above keeps other apps out.
+  "$adb" shell "chmod -R a+rwX $data/assets.part"
+  "$adb" shell "rm -rf $data/assets && mv $data/assets.part $data/assets"
+  echo "Copied to $data/assets"
+fi

@@ -318,6 +318,10 @@ int LoadSystemFont(int font_id, unsigned int point_size, char *font_file, char *
 int RunAdventureSession(void);
 BOOL UnloadFontSlot(int font_slot);
 int FileExists(const char *filename);
+/* Manalink's folder, which is all that Magic Duel needs, lacks these and more. */
+#define SHANDALAR_DECKS_MISSING \
+  "The game data has no \"decks\" folder, so the adventure cannot be played.\n\n" \
+  "It needs the files of a Shandalar installation, not only Manalink's."
 char FindDriveWithAsset(char *filename);
 char GetSoundAssetDriveLetter(void);
 unsigned int LoadSoundWithDriveFallback(char *filename, int channel, Sound *sound);

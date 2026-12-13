@@ -23,6 +23,20 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
+if(ANDROID)
+  # The decompiled sources rely on x86's signed char; ARM Android's is not.
+  add_compile_options(-fsigned-char)
+  # The NDK makes this an error; the originals print text resources this way.
+  add_compile_options(-Wno-error=format-security)
+  # Assertion messages name source files; leave out the build machine's folders.
+  add_compile_options("-ffile-prefix-map=${CMAKE_SOURCE_DIR}/=")
+  # The games are shared libraries here. Their Win32 shim has names such as
+  # SetFocus and CreateFileA, which must not meet those of system libraries.
+  set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+  set(CMAKE_C_VISIBILITY_PRESET hidden)
+  set(CMAKE_CXX_VISIBILITY_PRESET hidden)
+endif()
+
 if(EMSCRIPTEN)
   # Emscripten's libc strlcpy reads past the terminator in word-sized
   # chunks, which ASan catches on short strings. Use SDL's bounded-copy
@@ -101,8 +115,14 @@ if(SHANDALAR_BUILD_TESTS)
   enable_testing()
 endif()
 
-set(SDL_SHARED OFF CACHE BOOL "" FORCE)
-set(SDL_STATIC ON CACHE BOOL "" FORCE)
+if(ANDROID)
+  # SDL's Java classes load libSDL3.so.
+  set(SDL_SHARED ON CACHE BOOL "" FORCE)
+  set(SDL_STATIC OFF CACHE BOOL "" FORCE)
+else()
+  set(SDL_SHARED OFF CACHE BOOL "" FORCE)
+  set(SDL_STATIC ON CACHE BOOL "" FORCE)
+endif()
 set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
 set(SDL_TESTS OFF CACHE BOOL "" FORCE)
 set(SDL_EXAMPLES OFF CACHE BOOL "" FORCE)

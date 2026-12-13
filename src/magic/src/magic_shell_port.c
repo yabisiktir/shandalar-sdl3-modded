@@ -13,6 +13,9 @@
 #include "manalinkinterface/manalinkinterface.h"
 #include "platform/file_io.h"
 #include <SDL3/SDL.h>
+#ifdef __ANDROID__
+#include "shandalar/src/android_host.h"
+#endif
 
 #undef LoadImage
 HANDLE LoadImage(const char *path, HPALETTE palette, int unused_width, int unused_height);
@@ -174,6 +177,9 @@ static int open_native_file(const char *path)
 /* Start Shandalar from next to this program. */
 static int open_shandalar(void)
 {
+#ifdef __ANDROID__
+  return shandalar_android_start_adventure();
+#else
   const char *base = SDL_GetBasePath();
   char path[1024];
 #ifdef SDL_PLATFORM_MACOS
@@ -215,6 +221,7 @@ static int open_shandalar(void)
   }
   SDL_DestroyProcess(process); /* it keeps running */
   return 1;
+#endif
 #endif
 }
 
@@ -704,6 +711,14 @@ static BOOL run_file_dialog(OPENFILENAMEA *file, int save)
   /* SDL takes the last part for a file name unless the path ends in "/". */
   if (i > 0 && initial[i - 1] != '/')
     SDL_strlcat(initial, "/", sizeof(initial));
+#ifdef __ANDROID__
+  /* The system's pickers hand out content URIs; the saves are our own files. */
+  (void)filter_count;
+  g_file_dialog_path[0] = '\0';
+  if (!shandalar_android_file_dialog(save != 0, initial, file->lpstrDefExt, g_file_dialog_path,
+                                     sizeof(g_file_dialog_path)))
+    return FALSE;
+#else
   SDL_SetAtomicInt(&g_file_dialog_state, 1);
   if (save)
     SDL_ShowSaveFileDialog(file_dialog_done, NULL, shandalar_host_sdl_window(),
@@ -718,6 +733,7 @@ static BOOL run_file_dialog(OPENFILENAMEA *file, int save)
     SDL_Delay(10);
   }
   SDL_SetAtomicInt(&g_file_dialog_state, 0);
+#endif
   if (!g_file_dialog_path[0])
     return FALSE;
   if (save && file->lpstrDefExt && file->lpstrDefExt[0]) {

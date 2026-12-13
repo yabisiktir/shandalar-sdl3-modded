@@ -1063,6 +1063,10 @@ unsigned int PeekQueuedKeyInput(void)
 // FUNCTION: SHANDALAR 0x0041d24b
 void PushQueuedKeyInput(int key_code)
 {
+#ifdef MODERN_FIXES
+  if (g_key_input_queue_count >= (int)(sizeof(g_key_input_queue) / sizeof(g_key_input_queue[0])))
+    return;
+#endif
   memmove(g_key_input_queue + 1, g_key_input_queue, (size_t)g_key_input_queue_count * sizeof(g_key_input_queue[0]));
   g_key_input_queue_count = g_key_input_queue_count + 1;
   g_key_input_queue[0] = (unsigned int)key_code;

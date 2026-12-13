@@ -67,6 +67,9 @@ int shandalar_close(int fd);
 int shandalar_chdir(const char *path);
 long shandalar_filelength(int fd);
 int shandalar_resolve_existing_path(const char *path, char *out, size_t out_size);
+/* For SDL's file functions: on Android they look for relative paths in the app
+ * package, not in the current folder. Returns `path` itself elsewhere. */
+const char *shandalar_sdl_path(const char *path, char *out, size_t out_size);
 void shandalar_map_file_path(const char *path, char *out, size_t out_size);
 const char *shandalar_user_data_root(void);
 /* Resolve a legacy writable filename into the active browser namespace. */

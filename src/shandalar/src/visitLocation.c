@@ -2456,6 +2456,14 @@ void LoadCreatureDuelDeck(int creature_type, unsigned int name_id, unsigned int 
   {
     ClearAndLoadInitialLibraryFromDeckFile("decks\\0179.dck", 1, color_filter, speed_filter);
     g_opponent_initial_library_index = 1;
+#ifdef MODERN_FIXES
+    /* Without any deck the callers would look for an ante card forever. */
+    if (FileExists("decks\\0179.dck") == 0)
+    {
+      MessageBoxA(NULL, SHANDALAR_DECKS_MISSING, "Shandalar", MB_ICONERROR);
+      exit(1);
+    }
+#endif
   }
 }
 

@@ -590,7 +590,14 @@ BOOL WritePrivateProfileStringA(LPCSTR section, LPCSTR key, LPCSTR value, LPCSTR
 #endif
   SDL_snprintf(temp_path, sizeof(temp_path), "%s.tmp", path);
   input = fopen(path, "rb");
+#ifndef _WIN32
+  {
+    char absolute[2048];
+    output = SDL_IOFromFile(shandalar_sdl_path(temp_path, absolute, sizeof(absolute)), "wb");
+  }
+#else
   output = SDL_IOFromFile(temp_path, "wb");
+#endif
   if (!output) {
     if (input)
       fclose(input);

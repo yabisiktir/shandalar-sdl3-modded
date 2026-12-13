@@ -599,6 +599,33 @@ int ReadLegacyCsv(const char *filename)
 // FUNCTION: MAGIC 0x00453a46
 char *CsvParseNextField(char **txt)
 {
+#ifdef MODERN_FIXES
+  /* Also takes files with LF line ends, or none after the last line, which
+   * the original reads past. */
+  char *start = *txt;
+  char *end;
+  if (*start == '"')
+  {
+    ++start;
+    end = start + strcspn(start, "\"");
+    if (*end != '\0')
+      *end++ = '\0';
+    end += strcspn(end, ",\r\n");
+  }
+  else
+  {
+    end = start + strcspn(start, ",\r\n");
+  }
+  *txt = start;
+  if (*end == ',')
+  {
+    *end = '\0';
+    return end + 1;
+  }
+  while (*end == '\r' || *end == '\n')
+    *end++ = '\0';
+  return end;
+#else
   char *cr;
   char *next;
   char *comma;
@@ -636,6 +663,7 @@ char *CsvParseNextField(char **txt)
 
   *txt = field;
   return next;
+#endif
 }
 
 // FUNCTION: DECKDLL 0x1001b4df
