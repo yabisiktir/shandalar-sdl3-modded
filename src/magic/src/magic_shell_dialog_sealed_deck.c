@@ -943,9 +943,13 @@ INT_PTR CALLBACK shell_sealed_deck_dialog_proc(HWND hwnd, UINT message,
     case 0x66f:
       g_duel_network_flags = 1;
       Sleep(GetDoubleClickTime());
+#ifdef MAGIC_SHELL_PORT
+      s.autosave_queued = magic_shell_button_clicked_again(hwnd, 0x66f);
+#else
       s.autosave_queued = PeekMessageA(
           &s.pending_message, NULL, WM_LBUTTONDBLCLK,
           WM_LBUTTONDBLCLK, PM_REMOVE);
+#endif
       shell_prepare_save_game_dialog(3);
       g_duel_save_game_openfilename.hwndOwner = global_main_hwnd;
       load_text(global_ui_strings_filename, "WINDOWTITLES");

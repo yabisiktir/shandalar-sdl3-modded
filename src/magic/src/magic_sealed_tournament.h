@@ -69,6 +69,11 @@ STATIC_ASSERT(offsetof(sealed_deck_tournament_t, bracket) == 0x4aa3c,
 STATIC_ASSERT(offsetof(sealed_deck_tournament_t, critical_section) == 0x4ae3c,
               sealed_deck_tournament_critical_section_wrong_offset);
 #endif
+#if UINTPTR_MAX > 0xffffffffu
+/* SEALED_TOURNAMENT_SAVE_SIZE in global_state.h */
+STATIC_ASSERT(sizeof(sealed_deck_tournament_t) == 0x4b058,
+              sealed_deck_tournament_wrong_save_size);
+#endif
 
 extern sealed_deck_tournament_t g_sealed_deck_tournament;
 extern int g_sealed_deck_extra_card_limit;

@@ -58,6 +58,16 @@ static sealed_deck_player_t *shell_sealed_ladder_hit_test(HWND hwnd, RECT *rects
 static void shell_show_sealed_player(HWND hwnd, sealed_deck_player_t *player);
 static int shell_play_sealed_ladder_round(HWND hwnd, sealed_deck_tournament_t *tournament, int round);
 static unsigned int __stdcall shell_run_sealed_opponent_matches(sealed_deck_tournament_t *tournament);
+#ifdef MAGIC_SHELL_PORT
+/* The other matches are played one per tick of this timer, so that the ladder
+ * stays live and shows each winner, as it did beside the original's thread. */
+#define LADDER_OPPONENT_MATCH_TIMER 4
+static void shell_start_sealed_opponent_matches(HWND hwnd, sealed_deck_tournament_t *tournament)
+{
+  tournament->opponent_match_thread = magic_shell_start_stepped_thread();
+  SetTimer(hwnd, LADDER_OPPONENT_MATCH_TIMER, rand() % 4500 + 500, NULL);
+}
+#endif
 static int shell_next_sealed_opponent_match(sealed_deck_tournament_t *tournament, int round, int *winner_entry);
 static void shell_pick_sealed_free_lands(sealed_deck_tournament_t *tournament, HWND hwnd);
 
@@ -308,9 +318,13 @@ INT_PTR CALLBACK shell_sealed_ladder_dialog_proc(HWND hwnd, UINT message, WPARAM
       if (g_ladder_tournament->opponents_in_progress != 0)
       {
         EnableWindow(GetDlgItem(hwnd, 1), 0);
+#ifdef MAGIC_SHELL_PORT
+        shell_start_sealed_opponent_matches(hwnd, g_ladder_tournament);
+#else
         g_ladder_tournament->opponent_match_thread = (HANDLE)_beginthreadex((void *)0x0, 0,
             (unsigned int (__stdcall *)(void *))shell_run_sealed_opponent_matches, g_ladder_tournament, 0, &s.init_thread_id);
         SetThreadPriority((HANDLE)g_ladder_tournament->opponent_match_thread, -1);
+#endif
       }
     }
     return FALSE;
@@ -428,9 +442,13 @@ INT_PTR CALLBACK shell_sealed_ladder_dialog_proc(HWND hwnd, UINT message, WPARAM
           s.match_result = shell_play_sealed_ladder_round(hwnd, g_ladder_tournament,
               g_ladder_tournament->current_round);
           g_ladder_tournament->opponents_in_progress = 1;
+#ifdef MAGIC_SHELL_PORT
+          shell_start_sealed_opponent_matches(hwnd, g_ladder_tournament);
+#else
           g_ladder_tournament->opponent_match_thread = (HANDLE)_beginthreadex((void *)0x0, 0,
               (unsigned int (__stdcall *)(void *))shell_run_sealed_opponent_matches, g_ladder_tournament, 0, &s.match_thread_id);
           SetThreadPriority((HANDLE)g_ladder_tournament->opponent_match_thread, -1);
+#endif
           if ((g_ladder_tournament->current_round == g_ladder_tournament->rounds) && (s.match_result == 1))
           {
             UpdateWindow(hwnd);
@@ -787,6 +805,20 @@ INT_PTR CALLBACK shell_sealed_ladder_dialog_proc(HWND hwnd, UINT message, WPARAM
 
   case WM_TIMER:
 
+#ifdef MAGIC_SHELL_PORT
+    if (wparam == LADDER_OPPONENT_MATCH_TIMER)
+    {
+      KillTimer(hwnd, LADDER_OPPONENT_MATCH_TIMER);
+      if (g_ladder_tournament->opponent_match_thread != NULL)
+      {
+        if (shell_run_sealed_opponent_matches(g_ladder_tournament) != 0)
+          SetTimer(hwnd, LADDER_OPPONENT_MATCH_TIMER, rand() % 4500 + 500, NULL);
+        else
+          magic_shell_finish_stepped_thread();
+      }
+      return TRUE;
+    }
+#endif
     if (wparam == 0x1)
     {
       EnterCriticalSection(&g_ladder_tournament->critical_section);
@@ -1447,6 +1479,9 @@ static int shell_play_sealed_ladder_round(HWND hwnd, sealed_deck_tournament_t *t
     int resume;
   } s;
 
+#ifdef MODERN_FIXES
+  s.result = -2; /* the player is out of the tournament */
+#endif
   s.rounds = tournament->rounds;
   if (round < 1 || s.rounds < round)
     return -2;
@@ -1529,7 +1564,9 @@ static unsigned int __stdcall shell_run_sealed_opponent_matches(sealed_deck_tour
     s.first_player = tournament->bracket[s.match_entry];
     s.second_player = tournament->bracket[s.match_entry + 1];
     LeaveCriticalSection(&tournament->critical_section);
+#ifndef MAGIC_SHELL_PORT
     Sleep(rand() % 4500 + 500);
+#endif
     s.first_difficulty = tournament->players[s.first_player].difficulty;
     s.first_value = shell_evaluate_sealed_deck(tournament->players[s.first_player].deck,
         tournament->players[s.first_player].deck_count, NULL, NULL);
@@ -1547,6 +1584,9 @@ static unsigned int __stdcall shell_run_sealed_opponent_matches(sealed_deck_tour
     tournament->decks_changed = 1;
     LeaveCriticalSection(&tournament->critical_section);
     MessageBeep(0);
+#ifdef MAGIC_SHELL_PORT
+    return 1; /* one match per timer tick */
+#endif
   }
   return 0;
 }

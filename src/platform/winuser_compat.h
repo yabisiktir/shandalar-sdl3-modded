@@ -355,6 +355,7 @@ typedef struct tagMINMAXINFO {
 #define LBN_SELCHANGE 1
 #define LBN_DBLCLK 2
 #define CBN_SELCHANGE 1
+#define EN_KILLFOCUS 0x0200
 #define EN_CHANGE 0x0300
 
 #define EM_LIMITTEXT 0x00c5
@@ -763,6 +764,8 @@ UINT GetDriveTypeA(LPCSTR root_path_name);
 UINT GetWindowsDirectoryA(LPSTR buffer, UINT size);
 UINT SetSystemPaletteUse(HDC dc, UINT use);
 BOOL GetSaveFileNameA(OPENFILENAMEA *open_file);
+/* Replaces the fixed face.pic answer with a real dialog. */
+void shandalar_win32_set_save_file_dialog(BOOL (*dialog)(OPENFILENAMEA *));
 DWORD FormatMessageA(DWORD flags, LPCVOID source, DWORD message_id, DWORD language_id,
                      LPSTR buffer, DWORD size, va_list *arguments);
 UINT timeBeginPeriod(UINT period);

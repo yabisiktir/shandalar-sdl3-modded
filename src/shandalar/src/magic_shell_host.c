@@ -22,6 +22,7 @@
 extern char global_base_directory[0x105];
 void set_global_base_directory(char *path);
 void magic_shell_register_resources(void);
+void magic_shell_register_dialogs(void);
 int WINAPI magic_shell_WinMain(HINSTANCE instance, HINSTANCE previous, PSTR command_line,
                                int show);
 void shandalar_host_begin_duel(void);
@@ -115,6 +116,7 @@ int magic_shell_port_main(HINSTANCE instance, int show, int argc, char **argv)
   _chdir(global_base_directory);
   InitializeDuelUiGlobalIds();
   magic_shell_register_resources();
+  magic_shell_register_dialogs();
   init_duel_host(instance);
   /* The shell, like the duel, is made of Win32 windows: present them with the
    * duel's UI host for the whole session. */

@@ -776,9 +776,17 @@ GLOBAL_STATE_EXTERN int global_saveload_loading;
 // GLOBAL: SHANDALAR 0x005b8140
 GLOBAL_STATE_EXTERN int g_save_file_fd;
 
+/* Bytes of sealed_deck_tournament_t kept in a save; the struct holds pointers,
+ * so it is larger on 64-bit. magic_sealed_tournament.h checks the size. */
+#if UINTPTR_MAX > 0xffffffffu
+#define SEALED_TOURNAMENT_SAVE_SIZE 0x4b058
+#else
+#define SEALED_TOURNAMENT_SAVE_SIZE 0x4ae64
+#endif
+
 // GLOBAL: MAGIC 0x006abe40
 // GLOBAL: SHANDALAR 0x005b8148
-GLOBAL_STATE_EXTERN unsigned char g_savegame_data_buffer[0x4ae64];
+GLOBAL_STATE_EXTERN unsigned char g_savegame_data_buffer[SEALED_TOURNAMENT_SAVE_SIZE];
 
 // GLOBAL: MAGIC 0x006f6cac
 // GLOBAL: SHANDALAR 0x00602fb4
@@ -1148,7 +1156,12 @@ GLOBAL_STATE_EXTERN int g_player_is_male;
 #ifdef GLOBAL_STATE_IMPL
 GLOBAL_STATE_EXTERN int g_save_path_needs_init = -1;
 
+#ifdef SHANDALAR
+/* Magic.exe's and Manalink's saves are version 200 and laid out differently. */
+GLOBAL_STATE_EXTERN int g_savegame_version = 2000 + (int)sizeof(void *);
+#else
 GLOBAL_STATE_EXTERN int g_savegame_version = 200;
+#endif
 #else
 // GLOBAL: MAGIC 0x0057b174
 // GLOBAL: SHANDALAR 0x0058c13c

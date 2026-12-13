@@ -128,6 +128,10 @@ int g_reveal_all_world_info;
 // GLOBAL: SHANDALAR 0x00748430
 int g_ai_response_state;
 
+#ifdef SHANDALAR
+extern OPENFILENAMEA g_duel_save_game_openfilename;
+#endif
+
 // GLOBAL: MAGIC 0x0091c0ec
 // GLOBAL: SHANDALAR 0x0093022c
 int g_duel_action_pending;
@@ -2019,6 +2023,7 @@ int play_duel(int player, int creature_type)
   int library_count;              // ebp - 0x60
   int quantity;                   // ebp - 0x5c
   int loop_5c;                    // ebp - 0x58
+  char *save_path;
   int packet_card;                // ebp - 0x54
   int loop_player;                // ebp - 0x50
   int shandalar_deck_minimums[6]; // ebp - 0x4c
@@ -2647,26 +2652,40 @@ idk:
 #ifdef SHANDALAR
   ShowMouseCursorNested();
 #endif
+#ifdef SHANDALAR
+  /* In Magic.exe the pointer is this field of the save dialog's structure. */
+  save_path = g_duel_save_game_openfilename.lpstrFile;
+#else
+  save_path = g_duel_prompt_text_pointer;
+#endif
   if (g_duel_ai_mode_state == -10 && 0 < g_duel_run_mode)
   {
     if (g_duel_run_mode == 1)
     {
-      load_duel_run_mode_1_save(g_duel_prompt_text_pointer);
+      load_duel_run_mode_1_save(save_path);
     }
     else if (g_duel_run_mode == 2)
     {
-      load_duel_run_mode_2_save(g_duel_prompt_text_pointer);
+      load_duel_run_mode_2_save(save_path);
     }
     else if (g_duel_run_mode == 3)
     {
-      load_duel_run_mode_3_save(g_duel_prompt_text_pointer);
+#ifdef MODERN_FIXES
+      /* The tournament resumed from this save already; loading it again for
+       * the duel must not make later saves write this old copy of it. */
+      void *tournament = g_savegame_data_pointer;
+      load_duel_run_mode_3_save(save_path);
+      g_savegame_data_pointer = tournament;
+#else
+      load_duel_run_mode_3_save(save_path);
+#endif
     }
     TENTATIVE_reassess_all_cards(0, 0xff);
     next_player = g_current_player;
   }
   else if (g_duel_ai_mode_state == -10)
   {
-    load_gametype0(g_duel_prompt_text_pointer);
+    load_gametype0(save_path);
     TENTATIVE_reassess_all_cards(0, 0xff);
     next_player = g_current_player;
   }

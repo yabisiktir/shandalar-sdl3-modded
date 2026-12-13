@@ -36,6 +36,7 @@ extern "C" {
 void manalinkeh_capture_runtime_snapshot(ManalinkRuntimeSnapshot *);
 void manalinkeh_restore_runtime_snapshot(const ManalinkRuntimeSnapshot *);
 void manalinkeh_initialize_card_extensions(void);
+card_ext_t *manalinkeh_card_extension(int player, int card);
 void manalinkeh_memcpy_inst_and_ext(card_instance_t *, const card_instance_t *);
 /* Distinct colored mana actually spent on the currently casting spell. */
 int duel_spell_mana_colors_paid(int player, int card);

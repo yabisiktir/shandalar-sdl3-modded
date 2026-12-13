@@ -192,6 +192,7 @@ static UINT deckbuilder_virtual_key(SDL_Keycode key)
   case SDLK_PAGEDOWN:
     return VK_NEXT;
   case SDLK_RETURN:
+  case SDLK_KP_ENTER:
     return 0x0d;
   case SDLK_ESCAPE:
     return 0x1b;
@@ -247,6 +248,15 @@ static void forward_facemaker_keyboard_event(const SDL_Event *event)
   }
 }
 
+/* Enter in a one-line edit presses the dialog's default button. */
+static BOOL is_single_line_edit_return(HWND focus, const char *class_name, const SDL_Event *event)
+{
+  return event->type == SDL_EVENT_KEY_DOWN &&
+         (event->key.key == SDLK_RETURN || event->key.key == SDLK_KP_ENTER) &&
+         SDL_strcasecmp(class_name, "EDIT") == 0 &&
+         (GetWindowLongA(focus, GWL_STYLE) & ES_MULTILINE) == 0;
+}
+
 static void forward_deckbuilder_keyboard_event(const SDL_Event *event)
 {
   HWND focus = GetFocus();
@@ -258,7 +268,8 @@ static void forward_deckbuilder_keyboard_event(const SDL_Event *event)
   if ((SDL_strcasecmp(class_name, "EDIT") == 0 ||
        SDL_strcasecmp(class_name, "LISTBOX") == 0 ||
        SDL_strcasecmp(class_name, "COMBOBOX") == 0) &&
-      (event->type != SDL_EVENT_KEY_DOWN || event->key.key != SDLK_ESCAPE))
+      (event->type != SDL_EVENT_KEY_DOWN || event->key.key != SDLK_ESCAPE) &&
+      !is_single_line_edit_return(focus, class_name, event))
     return;
   if (event->type == SDL_EVENT_KEY_DOWN || event->type == SDL_EVENT_KEY_UP)
   {
