@@ -604,9 +604,13 @@ INT_PTR CALLBACK shell_gauntlet_dialog_proc(HWND hwnd, UINT message,
     case 0x6b3:
       g_duel_network_flags = 1;
       Sleep(GetDoubleClickTime());
+#ifdef MAGIC_SHELL_PORT
+      s.autosave_queued = magic_shell_button_clicked_again(hwnd, 0x6b3);
+#else
       s.autosave_queued =
           PeekMessageA(&s.pending_message, NULL, WM_LBUTTONDBLCLK,
                        WM_LBUTTONDBLCLK, PM_REMOVE);
+#endif
       shell_prepare_save_game_dialog(2);
       g_duel_save_game_openfilename.hwndOwner = global_main_hwnd;
       load_text(global_ui_strings_filename, "WINDOWTITLES");

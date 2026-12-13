@@ -864,7 +864,8 @@ unsigned int refresh_duel_display_cache(void)
   extern void manalinkeh_copy_to_display_start(void);
   extern int manalinkeh_copy_to_display_end(int);
   manalinkeh_copy_to_display_start();
-  needs_refresh = memcmp(global_displayed_card_instances, global_card_instances, 0x161e8);
+  needs_refresh = memcmp(global_displayed_card_instances, global_card_instances,
+                         sizeof(global_displayed_card_instances));
   memcpy(global_displayed_card_instances, global_card_instances,
          sizeof(global_displayed_card_instances));
   if (g_active_cards_count[0] != g_duel_cached_active_cards_count_player_0 ||

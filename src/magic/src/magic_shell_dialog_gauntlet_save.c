@@ -29,6 +29,10 @@ void shell_prepare_save_game_dialog(int file_type)
   strcpy(g_duel_save_extension,
          g_duel_run_save_extensions[file_type]);
   load_text(global_ui_strings_filename, "SAVEGAMEFILETYPE");
+#ifdef MAGIC_SHELL_PORT
+  /* The strcat calls below append to the pattern left by the last call. */
+  memset(shell_save_game_filter, 0, sizeof(shell_save_game_filter));
+#endif
   strcpy(shell_save_game_filter, g_text_lines[file_type]);
   strcat(shell_save_game_filter + strlen(shell_save_game_filter) + 1, "*.");
   strcat(shell_save_game_filter + strlen(shell_save_game_filter) + 1,

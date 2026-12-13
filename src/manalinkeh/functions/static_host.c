@@ -61,6 +61,11 @@ void manalinkeh_capture_runtime_snapshot(ManalinkRuntimeSnapshot *snapshot)
   duel_rules_snapshot_capture(snapshot->rules);
 }
 
+card_ext_t *manalinkeh_card_extension(int player, int card)
+{
+  return &card_ext[player][card];
+}
+
 void manalinkeh_restore_runtime_snapshot(const ManalinkRuntimeSnapshot *snapshot)
 {
   memcpy(card_ext, snapshot->extensions, sizeof(snapshot->extensions));

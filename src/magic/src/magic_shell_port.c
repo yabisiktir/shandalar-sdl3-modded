@@ -71,10 +71,26 @@ void _endthreadex(unsigned retval)
   (void)retval;
 }
 
+static HANDLE g_stepped_thread;
+
+HANDLE magic_shell_start_stepped_thread(void)
+{
+  g_stepped_thread = (HANDLE)new_handle(0);
+  return g_stepped_thread;
+}
+
+void magic_shell_finish_stepped_thread(void)
+{
+  g_stepped_thread = NULL;
+}
+
 DWORD WaitForSingleObject(HANDLE handle, DWORD milliseconds)
 {
-  (void)handle;
-  (void)milliseconds;
+  if (handle && handle == g_stepped_thread) {
+    if (milliseconds == 0)
+      return WAIT_TIMEOUT;
+    g_stepped_thread = NULL; /* told to stop: no more steps will come */
+  }
   return WAIT_OBJECT_0;
 }
 
@@ -241,6 +257,74 @@ UINT WinExec(LPCSTR command_line, UINT show)
 }
 
 /* ---- Files -------------------------------------------------------------- */
+
+#ifndef _WIN32
+int shandalar_resolve_existing_path(const char *path, char *out, size_t out_size);
+const char *shandalar_user_data_root(void);
+
+/* First run: start from the players the game folder already has. Copies, so
+ * the original Magic.exe's own files stay as they are. */
+static void import_player_profiles(const char *folder)
+{
+  char wanted[1024];
+  char source_folder[1024];
+  char source[1300];
+  char destination[1300];
+  char **names;
+  int count = 0;
+  int i;
+  if (SDL_GetPathInfo(folder, NULL) || !SDL_CreateDirectory(folder))
+    return;
+  SDL_snprintf(wanted, sizeof(wanted), "%s/ScreenNames", global_base_directory);
+  if (!shandalar_resolve_existing_path(wanted, source_folder, sizeof(source_folder)))
+    return;
+  names = SDL_GlobDirectory(source_folder, NULL, SDL_GLOB_CASEINSENSITIVE, &count);
+  for (i = 0; names && i < count; ++i) {
+    size_t length = strlen(names[i]);
+    if (SDL_strcasecmp(names[i], "ActiveName.dat") == 0)
+      SDL_snprintf(destination, sizeof(destination), "%s/ActiveName.dat", folder);
+    else if (length > 4 && SDL_strcasecmp(names[i] + length - 4, ".scn") == 0)
+      SDL_snprintf(destination, sizeof(destination), "%s/%.*s.scn", folder,
+                   (int)(length - 4), names[i]);
+    else
+      continue;
+    SDL_snprintf(source, sizeof(source), "%s/%s", source_folder, names[i]);
+    if (!SDL_CopyFile(source, destination))
+      SDL_Log("Magic shell: could not copy %s: %s", source, SDL_GetError());
+  }
+  SDL_free(names);
+}
+#endif
+
+/* Where the shell's own files really live. Player profiles ("ScreenNames\...")
+ * and the reports it writes to "c:\" go to the user data folder when there is
+ * one, instead of the game folder, which may be shared or read-only. */
+static const char *shell_file_path(const char *path, char *out, size_t out_size)
+{
+#ifndef _WIN32
+  static const char profiles[] = "ScreenNames";
+  const size_t profiles_length = sizeof(profiles) - 1;
+  const char *root = shandalar_user_data_root();
+  if (!path || strcmp(root, ".") == 0)
+    return path;
+  if (SDL_strncasecmp(path, profiles, profiles_length) == 0 &&
+      (path[profiles_length] == '\\' || path[profiles_length] == '/')) {
+    SDL_snprintf(out, out_size, "%s/%s", root, profiles);
+    import_player_profiles(out);
+    SDL_strlcat(out, "/", out_size);
+    SDL_strlcat(out, path + profiles_length + 1, out_size);
+    return out;
+  }
+  if (SDL_strncasecmp(path, "c:\\", 3) == 0 && !strpbrk(path + 3, "\\/")) {
+    SDL_snprintf(out, out_size, "%s/%s", root, path + 3);
+    return out;
+  }
+#else
+  (void)out;
+  (void)out_size;
+#endif
+  return path;
+}
 
 BOOL SetFileAttributesA(LPCSTR path, DWORD attributes)
 {
@@ -409,7 +493,9 @@ HANDLE FindFirstFileA(LPCSTR pattern, WIN32_FIND_DATAA *data)
 {
   ShandalarFindData found;
   MagicShellFind *find;
-  intptr_t handle = shandalar_io_findfirst(pattern, &found);
+  char mapped[1024];
+  intptr_t handle =
+      shandalar_io_findfirst(shell_file_path(pattern, mapped, sizeof(mapped)), &found);
   if (handle == -1)
     return INVALID_HANDLE_VALUE;
   find = (MagicShellFind *)malloc(sizeof(*find));
@@ -447,10 +533,11 @@ BOOL FindClose(HANDLE find_handle)
 BOOL DeleteFileA(LPCSTR path)
 {
   char native[1024];
+  char mapped[1024];
   size_t i;
   if (!path)
     return FALSE;
-  snprintf(native, sizeof(native), "%s", path);
+  snprintf(native, sizeof(native), "%s", shell_file_path(path, mapped, sizeof(mapped)));
   for (i = 0; native[i]; ++i)
     if (native[i] == '\\')
       native[i] = '/';
@@ -542,21 +629,32 @@ void _tzset(void)
 }
 #endif
 
-/* ---- Open dialog ---------------------------------------------------------- */
+BOOL magic_shell_button_clicked_again(HWND page, UINT button_id)
+{
+  MSG message;
+  if (!PeekMessageA(&message, page, WM_COMMAND, WM_COMMAND, PM_NOREMOVE) ||
+      message.hwnd != page || message.wParam != MAKEWPARAM(button_id, BN_CLICKED))
+    return FALSE;
+  return PeekMessageA(&message, page, WM_COMMAND, WM_COMMAND, PM_REMOVE);
+}
+
+/* ---- Open and save dialogs ------------------------------------------------ */
 
 SDL_Window *shandalar_host_sdl_window(void);
 
-static SDL_AtomicInt g_open_dialog_state; /* 0 idle, 1 open, 2 done */
-static char g_open_dialog_path[1024];
+static SDL_AtomicInt g_file_dialog_state; /* 0 idle, 1 open, 2 done */
+static char g_file_dialog_path[1024];
 
-static void SDLCALL open_dialog_done(void *userdata, const char *const *files, int filter)
+static void SDLCALL file_dialog_done(void *userdata, const char *const *files, int filter)
 {
   (void)userdata;
   (void)filter;
-  g_open_dialog_path[0] = '\0';
-  if (files && files[0])
-    SDL_strlcpy(g_open_dialog_path, files[0], sizeof(g_open_dialog_path));
-  SDL_SetAtomicInt(&g_open_dialog_state, 2);
+  g_file_dialog_path[0] = '\0';
+  if (!files)
+    SDL_Log("Magic shell: file dialog failed: %s", SDL_GetError());
+  else if (files[0])
+    SDL_strlcpy(g_file_dialog_path, files[0], sizeof(g_file_dialog_path));
+  SDL_SetAtomicInt(&g_file_dialog_state, 2);
 }
 
 /* "Desc\0*.sav;*.gau\0...\0\0" -> SDL filters "sav;gau". */
@@ -587,38 +685,76 @@ static int convert_filters(const char *filter, SDL_DialogFileFilter *out, char s
   return count;
 }
 
-BOOL GetOpenFileNameA(OPENFILENAMEA *open_file)
+static BOOL run_file_dialog(OPENFILENAMEA *file, int save)
 {
   SDL_DialogFileFilter filters[8];
   char storage[8][128];
   char initial[1024];
   int filter_count;
   size_t i;
-  if (!open_file || !open_file->lpstrFile || open_file->nMaxFile == 0)
+  if (!file || !file->lpstrFile || file->nMaxFile == 0)
     return FALSE;
-  filter_count = convert_filters(open_file->lpstrFilter, filters, storage, 8);
+  filter_count = convert_filters(file->lpstrFilter, filters, storage, 8);
   initial[0] = '\0';
-  if (open_file->lpstrInitialDir)
-    SDL_strlcpy(initial, open_file->lpstrInitialDir, sizeof(initial));
+  if (file->lpstrInitialDir)
+    SDL_strlcpy(initial, file->lpstrInitialDir, sizeof(initial));
   for (i = 0; initial[i]; ++i)
     if (initial[i] == '\\')
       initial[i] = '/';
-  SDL_SetAtomicInt(&g_open_dialog_state, 1);
-  SDL_ShowOpenFileDialog(open_dialog_done, NULL, shandalar_host_sdl_window(),
-                         filter_count ? filters : NULL, filter_count,
-                         initial[0] ? initial : NULL, false);
-  while (SDL_GetAtomicInt(&g_open_dialog_state) != 2) {
+  /* SDL takes the last part for a file name unless the path ends in "/". */
+  if (i > 0 && initial[i - 1] != '/')
+    SDL_strlcat(initial, "/", sizeof(initial));
+  SDL_SetAtomicInt(&g_file_dialog_state, 1);
+  if (save)
+    SDL_ShowSaveFileDialog(file_dialog_done, NULL, shandalar_host_sdl_window(),
+                           filter_count ? filters : NULL, filter_count,
+                           initial[0] ? initial : NULL);
+  else
+    SDL_ShowOpenFileDialog(file_dialog_done, NULL, shandalar_host_sdl_window(),
+                           filter_count ? filters : NULL, filter_count,
+                           initial[0] ? initial : NULL, false);
+  while (SDL_GetAtomicInt(&g_file_dialog_state) != 2) {
     SDL_PumpEvents();
     SDL_Delay(10);
   }
-  SDL_SetAtomicInt(&g_open_dialog_state, 0);
-  if (!g_open_dialog_path[0])
+  SDL_SetAtomicInt(&g_file_dialog_state, 0);
+  if (!g_file_dialog_path[0])
     return FALSE;
-  SDL_strlcpy(open_file->lpstrFile, g_open_dialog_path, open_file->nMaxFile);
-  if (open_file->lpstrFileTitle && open_file->nMaxFileTitle)
-    GetFileTitleA(g_open_dialog_path, open_file->lpstrFileTitle,
-                  (WORD)open_file->nMaxFileTitle);
+  if (save && file->lpstrDefExt && file->lpstrDefExt[0]) {
+    const char *name = g_file_dialog_path;
+    const char *p;
+    for (p = name; *p; ++p)
+      if (*p == '/' || *p == '\\')
+        name = p + 1;
+    if (!strchr(name, '.')) {
+      SDL_strlcat(g_file_dialog_path, ".", sizeof(g_file_dialog_path));
+      SDL_strlcat(g_file_dialog_path, file->lpstrDefExt, sizeof(g_file_dialog_path));
+    }
+  }
+  if (strlen(g_file_dialog_path) >= file->nMaxFile) {
+    SDL_Log("Magic shell: path too long: %s", g_file_dialog_path);
+    return FALSE;
+  }
+  SDL_strlcpy(file->lpstrFile, g_file_dialog_path, file->nMaxFile);
+  if (file->lpstrFileTitle && file->nMaxFileTitle)
+    GetFileTitleA(g_file_dialog_path, file->lpstrFileTitle, (WORD)file->nMaxFileTitle);
   return TRUE;
+}
+
+BOOL GetOpenFileNameA(OPENFILENAMEA *open_file)
+{
+  return run_file_dialog(open_file, 0);
+}
+
+static BOOL save_file_dialog(OPENFILENAMEA *save_file)
+{
+  return run_file_dialog(save_file, 1);
+}
+
+/* The duel engine's own Save Game menu goes through the shim as well. */
+void magic_shell_register_dialogs(void)
+{
+  shandalar_win32_set_save_file_dialog(save_file_dialog);
 }
 
 /* ---- Text-mode files ---------------------------------------------------- */
@@ -633,6 +769,8 @@ FILE *magic_shell_fopen(const char *path, const char *mode)
   FILE *copy;
   int ch;
   int pending_cr = 0;
+  char mapped[1024];
+  path = shell_file_path(path, mapped, sizeof(mapped));
   if (!mode || mode[0] != 'r' || strchr(mode, 'b') || strchr(mode, '+'))
     return shandalar_fopen(path, mode);
   source = shandalar_fopen(path, "rb");

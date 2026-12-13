@@ -474,6 +474,76 @@ int save_or_load_data(void *buf, unsigned int count)
   return ok;
 }
 
+#ifdef SHANDALAR
+/* Identifies this build's code layout, so that a function's address in a save
+ * can be used again only by the build that wrote it. */
+static uint64_t card_code_layout(void)
+{
+  const uintptr_t anchor = (uintptr_t)&card_code_layout;
+  uint64_t hash = 1469598103934665603ull;
+  int card;
+  for (card = 0; card < g_card_count; ++card)
+    if (global_cards_data[card].code_pointer != NULL)
+      hash = (hash ^ (uint64_t)((uintptr_t)global_cards_data[card].code_pointer - anchor)) *
+             1099511628211ull;
+  return hash;
+}
+
+static int is_code_address(intptr_t value, intptr_t anchor)
+{
+  const intptr_t range = 0x8000000; /* well beyond the program's size */
+  return value > 0x100000 && value > anchor - range && value < anchor + range;
+}
+
+/* What Manalink keeps beside the original's state: its card extensions,
+ * counters and rules settings. The addresses in the card instances are only
+ * good for the process that saved them: point the extensions at ours and move
+ * the effects' functions to where they are now. */
+static unsigned int save_or_load_manalink_state(void)
+{
+  static ManalinkRuntimeSnapshot snapshot;
+  const int64_t anchor = (int64_t)(intptr_t)&card_code_layout;
+  const uint64_t layout = card_code_layout();
+  int64_t saved_anchor = anchor;
+  uint64_t saved_layout = layout;
+  unsigned int result = 1;
+  int player;
+  int card;
+
+  if (global_saveload_loading == 0)
+    manalinkeh_capture_runtime_snapshot(&snapshot);
+  result &= save_or_load_data(&saved_anchor, sizeof(saved_anchor));
+  result &= save_or_load_data(&saved_layout, sizeof(saved_layout));
+  result &= save_or_load_data(&snapshot, sizeof(snapshot));
+  if (global_saveload_loading == 0)
+    return result;
+
+  if (result != 0)
+    manalinkeh_restore_runtime_snapshot(&snapshot);
+  for (player = 0; player < 2; ++player)
+  {
+    for (card = 0; card < 151; ++card)
+    {
+      card_instance_t *instance = &global_card_instances[player][card];
+      instance->ext = manalinkeh_card_extension(player, card);
+      if (is_code_address(instance->info_slot, (intptr_t)saved_anchor))
+      {
+        if (saved_layout == layout)
+          instance->info_slot += (intptr_t)(anchor - saved_anchor);
+        else
+        {
+          instance->info_slot = 0;
+          /* Between duels nothing is in play and the save is still good. */
+          if (g_duel_active != 0 && instance->internal_card_id != -1)
+            result = 0;
+        }
+      }
+    }
+  }
+  return result;
+}
+#endif
+
 // FUNCTION: MAGIC 0x004ed32e
 // FUNCTION: SHANDALAR 0x005022fd
 unsigned int save_or_load_ver1(void)
@@ -483,7 +553,7 @@ unsigned int save_or_load_ver1(void)
   int saved_world_player_y;
 
   result = 1;
-  result &= save_or_load_data((char *)global_cards_data + g_card_count * 0x48, 0x480);
+  result &= save_or_load_data(&global_cards_data[g_card_count], 0x10 * sizeof(global_cards_data[0]));
   result &= save_or_load_data(g_initial_library, 0xc80);
   result &= save_or_load_data(&g_target_player_choice, 4);
   result &= save_or_load_data(&g_recorded_action_controller, 4);
@@ -518,7 +588,7 @@ unsigned int save_or_load_ver1(void)
   result &= save_or_load_data(&g_encounter_opening_hand_size_modifier, 4);
   result &= save_or_load_data(&g_duel_state_00742fc0, 4);
   result &= save_or_load_data(deck, sizeof(deck));
-  result &= save_or_load_data(global_card_instances, 0x161e8);
+  result &= save_or_load_data(global_card_instances, sizeof(global_card_instances));
   result &= save_or_load_data(g_damage_accumulators, 0x25c0);
   result &= save_or_load_data(global_graveyard_slots, 4000);
   result &= save_or_load_data(global_exile, 4000);
@@ -696,7 +766,7 @@ unsigned int save_or_load_ver2(void)
   int card_type;
 
   result = 1;
-  result &= save_or_load_data((char *)global_cards_data + g_card_count * 0x48, 0x480);
+  result &= save_or_load_data(&global_cards_data[g_card_count], 0x10 * sizeof(global_cards_data[0]));
   result &= save_or_load_data(g_initial_library, 0xc80);
   result &= save_or_load_data(&g_target_player_choice, 4);
   result &= save_or_load_data(&g_recorded_action_controller, 4);
@@ -731,7 +801,7 @@ unsigned int save_or_load_ver2(void)
   result &= save_or_load_data(&g_encounter_opening_hand_size_modifier, 4);
   result &= save_or_load_data(&g_duel_state_00742fc0, 4);
   result &= save_or_load_data(deck, sizeof(deck));
-  result &= save_or_load_data(global_card_instances, 0x161e8);
+  result &= save_or_load_data(global_card_instances, sizeof(global_card_instances));
   result &= save_or_load_data(g_damage_accumulators, 0x25c0);
   result &= save_or_load_data(global_graveyard_slots, 4000);
   result &= save_or_load_data(global_exile, 4000);
@@ -863,6 +933,9 @@ unsigned int save_or_load_ver2(void)
   result &= save_or_load_data(&g_player_name, 0x32);
   result &= save_or_load_data(&g_opponent_deck_cards, 0x640);
   result &= save_or_load_data(&g_player_deck_cards, 0x640);
+#ifdef SHANDALAR
+  result &= save_or_load_manalink_state();
+#endif
 
   if (global_saveload_loading == 1)
   {
@@ -1177,7 +1250,7 @@ void save_sealeddeck(char *path)
     save_or_load_duel_mode_state();
     LoadSealedDeckRegistryOptions();
     save_or_load_data(&g_sealed_deck_options.best_of, 4);
-    save_or_load_data((void *)g_savegame_data_pointer, 0x4ae64);
+    save_or_load_data((void *)g_savegame_data_pointer, SEALED_TOURNAMENT_SAVE_SIZE);
     _close(g_save_file_fd);
   }
 }
@@ -1401,7 +1474,7 @@ unsigned int load_duel_run_mode_3_save(char *path)
       result &= save_or_load_ver2();
       result &= save_or_load_duel_mode_state();
       result &= save_or_load_data(&g_sealed_deck_options.best_of, 4);
-      result &= save_or_load_data(g_savegame_data_buffer, 0x4ae64);
+      result &= save_or_load_data(g_savegame_data_buffer, SEALED_TOURNAMENT_SAVE_SIZE);
       g_savegame_data_pointer = g_savegame_data_buffer;
     }
     else

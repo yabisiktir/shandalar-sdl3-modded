@@ -20,6 +20,14 @@ extern char g_exp1_art_path[];
 sealed_deck_tournament_t g_sealed_deck_tournament;
 // GLOBAL: MAGIC 0x008b2944
 int g_sealed_deck_extra_card_limit;
+#ifdef MAGIC_SHELL_PORT
+/* The port builds all the decks inside _beginthreadex, before there is a
+ * handle to look at; nothing can ask it to stop. */
+#define DECK_BUILDER_STOPPED(tournament) 0
+#else
+#define DECK_BUILDER_STOPPED(tournament) ((tournament)->deck_builder_thread == NULL)
+#endif
+
 // FUNCTION: MAGIC 0x004c5659
 static unsigned int __stdcall shell_build_sealed_opponent_decks(void *context)
 {
@@ -84,14 +92,14 @@ static unsigned int __stdcall shell_build_sealed_opponent_decks(void *context)
           ++s.player->card_pool_count;
         }
       }
-      if (((sealed_deck_tournament_t *)context)->deck_builder_thread != NULL)
+      if (!DECK_BUILDER_STOPPED((sealed_deck_tournament_t *)context))
       {
         s.player->deck_built = 1;
         ((sealed_deck_tournament_t *)context)->decks_changed = 1;
         s.pending_players[s.card_index] = -1;
       }
     }
-    if (((sealed_deck_tournament_t *)context)->deck_builder_thread == NULL)
+    if (DECK_BUILDER_STOPPED((sealed_deck_tournament_t *)context))
       s.stopped = 1;
   }
   MessageBeep(0);
@@ -130,6 +138,11 @@ int shell_run_sealed_deck_duel(int resume_saved_game)
   } s;
 
   g_sealed_deck_extra_card_limit = 10;
+#ifdef MAGIC_SHELL_PORT
+  /* The ladder saves before the first match sets this, which put the save in
+   * another mode's format under a garbled name. */
+  g_duel_run_mode = 3;
+#endif
   if (resume_saved_game != 0)
   {
     memcpy(&g_sealed_deck_tournament, g_savegame_data_pointer,

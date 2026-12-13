@@ -95,6 +95,16 @@ void strip_mnemonic_markers(char *text)
   text[destination] = '\0';
 }
 
+/* A popup's parent is its owner, which does not clip it: the deck builder
+ * opened from a small dialog fills the screen. */
+bool push_popup_clip_rect(HWND window, ImDrawList *draw_list)
+{
+  if ((GetWindowLongA(window, GWL_STYLE) & WS_POPUP) != WS_POPUP)
+    return false;
+  draw_list->PushClipRectFullScreen();
+  return true;
+}
+
 bool push_child_clip_rect(HWND window, ImDrawList *draw_list)
 {
   RECT client = {};
@@ -153,8 +163,12 @@ void draw_window_tree(SDL_Renderer *renderer, HWND window, ImDrawList *draw_list
   if (child)
     child = GetWindow(child, GW_HWNDLAST);
   const bool clipped = child && push_child_clip_rect(window, draw_list);
-  for (; child; child = GetWindow(child, GW_HWNDPREV))
+  for (; child; child = GetWindow(child, GW_HWNDPREV)) {
+    const bool popup = push_popup_clip_rect(child, draw_list);
     draw_window_tree(renderer, child, draw_list);
+    if (popup)
+      draw_list->PopClipRect();
+  }
   if (clipped)
     draw_list->PopClipRect();
 }
@@ -165,6 +179,37 @@ void send_control_command(HWND window, int notification)
   if (parent)
     PostMessageA(parent, WM_COMMAND,
                  MAKEWPARAM(GetDlgCtrlID(window), notification), (LPARAM)window);
+}
+
+/* An up-down control's click: the parent hears of it (WM_NOTIFY,
+ * UDN_DELTAPOS) before the position and the buddy's text change. */
+void step_updown(HWND window, HWND buddy, int position, int delta)
+{
+  HWND parent = GetParent(window);
+  int next = position;
+  if (delta > 0 && next < INT_MAX) ++next;
+  if (delta < 0 && next > INT_MIN) --next;
+  if (parent) {
+    struct {
+      struct {
+        HWND hwndFrom;
+        UINT_PTR idFrom;
+        UINT code;
+      } hdr;
+      int iPos;
+      int iDelta;
+    } notify = {{window, static_cast<UINT_PTR>(GetDlgCtrlID(window)),
+                 static_cast<UINT>(-722) /* UDN_DELTAPOS */},
+                position, delta};
+    SendMessageA(parent, WM_NOTIFY, static_cast<WPARAM>(GetDlgCtrlID(window)),
+                 reinterpret_cast<LPARAM>(&notify));
+  }
+  next = static_cast<int>(SendMessageA(window, UDM_SETPOS32, 0, next));
+  if (buddy) {
+    SetFocus(buddy);
+    if (next != position)
+      send_control_command(buddy, EN_CHANGE);
+  }
 }
 
 void draw_window_scrollbars(HWND window)
@@ -836,11 +881,13 @@ bool draw_classic_edit(HWND window, char *text, size_t text_size, const RECT &re
   }
   ImGui::PopStyleVar(3);
   ImGui::PopStyleColor(5);
-  if (changed) {
+  if (ImGui::IsItemFocused()) SetFocus(window);
+  /* ImGui hands its text back when an edit closes. By then the dialog may
+   * have replaced an invalid entry in EN_KILLFOCUS; keep that. */
+  if (changed && GetFocus() == window) {
     SetWindowTextA(window, text);
     send_control_command(window, EN_CHANGE);
   }
-  if (ImGui::IsItemFocused()) SetFocus(window);
   return true;
 }
 
@@ -1090,17 +1137,8 @@ bool draw_classic_updown(HWND window, const RECT &rect, bool enabled)
                   SDL_min(3.0f, (right - left) * 0.25f), half == 0,
                   enabled ? kClassicBlack : kClassicShadow);
   }
-  if ((step[0] || step[1]) && enabled) {
-    int next = position;
-    if (step[0] && next < INT_MAX) ++next;
-    if (step[1] && next > INT_MIN) --next;
-    next = static_cast<int>(SendMessageA(window, UDM_SETPOS32, 0, next));
-    if (buddy) {
-      SetFocus(buddy);
-      if (next != position)
-        send_control_command(buddy, EN_CHANGE);
-    }
-  }
+  if ((step[0] || step[1]) && enabled)
+    step_updown(window, buddy, position, step[0] ? 1 : -1);
   return true;
 }
 
@@ -1387,11 +1425,13 @@ void draw_builtin_control(HWND window)
     if (style & WS_BORDER)
       ImGui::PopStyleVar();
     ImGui::PopStyleColor(4);
-    if (changed) {
+    if (ImGui::IsItemFocused()) SetFocus(window);
+    /* ImGui hands its text back when an edit closes. By then the dialog may
+     * have replaced an invalid entry in EN_KILLFOCUS; keep that. */
+    if (changed && GetFocus() == window) {
       SetWindowTextA(window, text);
       send_control_command(window, EN_CHANGE);
     }
-    if (ImGui::IsItemFocused()) SetFocus(window);
   } else if (SDL_strcasecmp(class_name, "LISTBOX") == 0) {
     if (ImGui::BeginListBox("##list", ImVec2(width, height))) {
       const bool hovered = ImGui::IsWindowHovered(
@@ -1462,15 +1502,8 @@ void draw_builtin_control(HWND window)
       ImGui::SetCursorScreenPos(ImVec2(static_cast<float>(rect.left),
                                         static_cast<float>(rect.top)));
       const bool increment = ImGui::Button("+", ImVec2(width, height));
-      if (decrement || increment) {
-        int next = position;
-        if (increment && next < INT_MAX) ++next;
-        if (decrement && next > INT_MIN) --next;
-        next = static_cast<int>(SendMessageA(window, UDM_SETPOS32, 0, next));
-        SetFocus(buddy);
-        if (next != position)
-          send_control_command(buddy, EN_CHANGE);
-      }
+      if (decrement || increment)
+        step_updown(window, buddy, position, increment ? 1 : -1);
     }
   }
   if (use_dialog_text_color)
@@ -1480,11 +1513,47 @@ void draw_builtin_control(HWND window)
   ImGui::PopID();
 }
 
+bool popup_covers(HWND popup, const RECT &rect)
+{
+  RECT cover = {};
+  return (GetWindowLongA(popup, GWL_STYLE) & WS_POPUP) == WS_POPUP && IsWindowVisible(popup) &&
+         GetWindowRect(popup, &cover) && cover.left <= rect.left && cover.top <= rect.top &&
+         cover.right >= rect.right && cover.bottom >= rect.bottom;
+}
+
+/* Controls are drawn above all window pictures, so leave out those a popup
+ * over the same owner hides, e.g. the deck builder opened from a dialog. */
+bool covered_by_popup(HWND window)
+{
+  RECT rect = {};
+  if (!GetWindowRect(window, &rect))
+    return false;
+  for (HWND above = GetWindow(window, GW_HWNDPREV); above;
+       above = GetWindow(above, GW_HWNDPREV))
+    if (popup_covers(above, rect))
+      return true;
+  return false;
+}
+
+/* The same for anything behind a popup that the owner has open. */
+bool covered_by_popup_of(HWND owner, HWND window)
+{
+  RECT rect = {};
+  if (!owner || !GetWindowRect(window, &rect))
+    return false;
+  for (HWND child = GetWindow(owner, GW_CHILD); child; child = GetWindow(child, GW_HWNDNEXT))
+    if (popup_covers(child, rect))
+      return true;
+  return false;
+}
+
 void draw_control_tree(HWND window, HWND modal)
 {
   if (!IsWindowVisible(window))
     return;
   if (modal && window == modal)
+    return;
+  if (is_builtin_control(window) && covered_by_popup(window))
     return;
   bool disabled_by_modal = modal && !is_descendant_or_self(window, modal);
   bool disabled = disabled_by_modal || !IsWindowEnabled(window);
@@ -1512,8 +1581,12 @@ void draw_control_tree(HWND window, HWND modal)
   if (child) child = GetWindow(child, GW_HWNDLAST);
   ImDrawList *draw_list = ImGui::GetWindowDrawList();
   const bool clipped = child && push_child_clip_rect(window, draw_list);
-  for (; child; child = GetWindow(child, GW_HWNDPREV))
+  for (; child; child = GetWindow(child, GW_HWNDPREV)) {
+    const bool popup = push_popup_clip_rect(child, draw_list);
     draw_control_tree(child, modal);
+    if (popup)
+      draw_list->PopClipRect();
+  }
   if (clipped)
     draw_list->PopClipRect();
 }
@@ -1565,8 +1638,12 @@ void draw_window_overlay_tree(HWND window, ImDrawList *draw_list)
   HWND child = GetWindow(window, GW_CHILD);
   if (child) child = GetWindow(child, GW_HWNDLAST);
   const bool clipped = child && push_child_clip_rect(window, draw_list);
-  for (; child; child = GetWindow(child, GW_HWNDPREV))
+  for (; child; child = GetWindow(child, GW_HWNDPREV)) {
+    const bool popup = push_popup_clip_rect(child, draw_list);
     draw_window_overlay_tree(child, draw_list);
+    if (popup)
+      draw_list->PopClipRect();
+  }
   if (clipped)
     draw_list->PopClipRect();
 }
@@ -1580,7 +1657,7 @@ void draw_window_caption(HWND window)
       (GetWindowLongA(window, GWL_STYLE) & WS_SYSMENU) != 0;
   if (!window || !IsWindowVisible(window) || !GetWindowRect(window, &rect))
     return;
-  if (!shandalar_win32_should_render_caption(window))
+  if (!shandalar_win32_should_render_caption(window) || covered_by_popup_of(window, window))
     return;
   caption_height = GetSystemMetrics(SM_CYCAPTION);
   GetWindowTextA(window, title, sizeof(title));
@@ -1862,8 +1939,9 @@ void draw_controls(void)
     draw_window_caption_tree(window, modal);
   draw_window_caption(modal);
   for (int index = 0; index < 2; ++index)
-    draw_territory_menu_button(g_territory_menu_windows[index], index,
-                               modal == nullptr);
+    if (!covered_by_popup_of(modal, g_territory_menu_windows[index]))
+      draw_territory_menu_button(g_territory_menu_windows[index], index,
+                                 modal == nullptr);
   draw_popup_menu();
   ImGui::End();
   ImGui::PopStyleVar();

@@ -343,7 +343,11 @@ INT_PTR CALLBACK shell_single_duel_dialog_proc(HWND hwnd, UINT message, WPARAM w
     case 0x64f:
       g_duel_network_flags = 1;
       Sleep(GetDoubleClickTime());
+#ifdef MAGIC_SHELL_PORT
+      s.autosave_queued = magic_shell_button_clicked_again(hwnd, 0x64f);
+#else
       s.autosave_queued = PeekMessageA(&s.pending_message, NULL, 0x203, 0x203, 1);
+#endif
       shell_prepare_save_game_dialog(1);
       g_duel_save_game_openfilename.hwndOwner = global_main_hwnd;
       load_text(global_ui_strings_filename, "WINDOWTITLES");

@@ -1208,8 +1208,18 @@ HWND SetFocus(HWND window)
   if (old == window)
     return old;
   g_focus = window;
-  if (old)
+  if (old) {
+    HWND parent = GetParent(old);
+    char class_name[8];
     SendMessageA(old, WM_KILLFOCUS, (WPARAM)window, 0);
+    /* Dialogs read number boxes when an edit control reports losing focus. */
+    if (parent && valid_window(old) &&
+        GetClassNameA(old, class_name, sizeof(class_name)) &&
+        SDL_strcasecmp(class_name, "EDIT") == 0)
+      SendMessageA(parent, WM_COMMAND, MAKEWPARAM(GetDlgCtrlID(old), EN_KILLFOCUS), (LPARAM)old);
+    if (g_focus != window)
+      return old; /* a handler moved the focus on */
+  }
   if (window)
     SendMessageA(window, WM_SETFOCUS, (WPARAM)old, 0);
   return old;

@@ -124,6 +124,21 @@ static BOOL dialog_focusable(HWND window)
          SDL_strcasecmp(class_name, "msctls_updown32") == 0;
 }
 
+/* The button Enter presses while a control that is not a button has the
+ * focus; it may be hidden. */
+static int default_button_id(HWND dialog)
+{
+  HWND child;
+  char class_name[32];
+  for (child = GetWindow(dialog, GW_CHILD); child; child = GetWindow(child, GW_HWNDNEXT)) {
+    if (GetClassNameA(child, class_name, sizeof(class_name)) &&
+        SDL_strcasecmp(class_name, "BUTTON") == 0 &&
+        (GetWindowLongA(child, GWL_STYLE) & 0xf) == 1 /* BS_DEFPUSHBUTTON */)
+      return GetDlgCtrlID(child);
+  }
+  return IDOK;
+}
+
 static BOOL handle_dialog_key(HWND dialog, const MSG *message)
 {
   HWND focus;
@@ -133,8 +148,14 @@ static BOOL handle_dialog_key(HWND dialog, const MSG *message)
   focus = GetFocus();
   if (message->wParam == VK_RETURN) {
     int id = focus ? GetDlgCtrlID(focus) : IDOK;
+    char class_name[32];
     if (!GetDlgItem(dialog, id))
       id = IDOK;
+    else if (focus && GetClassNameA(focus, class_name, sizeof(class_name)) &&
+             SDL_strcasecmp(class_name, "EDIT") == 0) {
+      id = default_button_id(dialog);
+      focus = GetDlgItem(dialog, id);
+    }
     SendMessageA(dialog, WM_COMMAND, MAKEWPARAM(id, BN_CLICKED), (LPARAM)focus);
     return TRUE;
   }
@@ -306,10 +327,11 @@ BOOL EndDialog(HWND dialog, INT_PTR result)
 HWND shandalar_win32_active_dialog(void)
 {
   DialogState *state;
-  /* Only modal dialogs block input to other windows. */
+  /* Only modal dialogs block input to other windows, and not while hidden:
+   * Magic.exe's tournament ladder hides itself while its duel is played. */
   for (state = g_dialogs; state; state = state->next)
-    if (!state->modeless)
-      return IsWindow(state->window) ? state->window : NULL;
+    if (!state->modeless && IsWindow(state->window) && IsWindowVisible(state->window))
+      return state->window;
   return NULL;
 }
 

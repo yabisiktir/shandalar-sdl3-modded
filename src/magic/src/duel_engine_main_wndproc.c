@@ -3059,6 +3059,11 @@ LRESULT CALLBACK wndproc_MAGICGAME_MainClass(HWND hwnd, UINT msg, WPARAM wparam,
   case WM_CLOSE:
     g_life[0] = 0;
     g_duel_main_window_closing = 1;
+#ifdef SHANDALAR
+    /* The modal loop waits in GetMessageA and only then looks at the flag:
+     * wake it, or conceding takes effect at the next click. */
+    PostMessageA(hwnd, WM_NULL, 0, 0);
+#endif
     return 0;
 
   case WM_COMMAND:

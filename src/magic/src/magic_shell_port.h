@@ -170,7 +170,6 @@ BOOL VerQueryValueA(const void *block, LPCSTR sub_block, void **buffer, UINT *le
 #define VK_INSERT 0x2D
 #endif
 #ifndef EN_KILLFOCUS
-#define EN_KILLFOCUS 0x0200
 #endif
 #ifndef CBN_SELENDOK
 #define CBN_SELENDOK 9
@@ -246,6 +245,16 @@ FILE *magic_shell_fopen(const char *path, const char *mode);
 #undef fopen
 #define fopen magic_shell_fopen
 #endif
+
+/* A "thread" whose work is done a step at a time from a window's timer. Until
+ * it is finished, polling its handle (WaitForSingleObject(handle, 0)) times
+ * out as it would for a running thread. */
+HANDLE magic_shell_start_stepped_thread(void);
+void magic_shell_finish_stepped_thread(void);
+
+/* Double-clicking a Load button resumes the autosave. The shim reports the
+ * second click as another BN_CLICKED; take it off the queue. */
+BOOL magic_shell_button_clicked_again(HWND page, UINT button_id);
 
 /* The shell's own minimize/maximize buttons act on the SDL window. */
 void shandalar_host_toggle_fullscreen(void);
