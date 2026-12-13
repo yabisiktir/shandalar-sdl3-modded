@@ -61,7 +61,11 @@ int g_manalink_opponent_monitor_active;
 int g_startup_duel_active;
 
 // GLOBAL: MAGIC 0x008cc704
+#ifdef MAGIC_SHELL_PORT
+extern HANDLE global_mutex_GameInit;
+#else
 HANDLE global_mutex_GameInit;
+#endif
 
 // GLOBAL: MAGIC 0x008a91a0
 screen_name_file_t g_screen_name_profile;
@@ -76,7 +80,11 @@ HANDLE global_mutex_LowerDialog;
 int g_startup_dialog_group_count;
 
 // GLOBAL: MAGIC 0x0091ce40
+#ifdef MAGIC_SHELL_PORT
+extern char g_shell_art_directory[300];
+#else
 char g_shell_art_directory[300];
+#endif
 
 // GLOBAL: MAGIC 0x0093932c
 HANDLE global_mutex_WritePacket;

@@ -295,14 +295,20 @@ add_executable(magic-duel
 )
 target_compile_definitions(magic-duel PRIVATE SHANDALAR_STANDALONE_DUEL MAGIC_SHELL_PORT)
 target_link_libraries(magic-duel PRIVATE shandalar_duel_engine)
-target_include_directories(magic-duel PRIVATE
-  "${SHANDALAR_SRC_ROOT}/magic/src"
-  "${SHANDALAR_SRC_ROOT}/magic/shell_compat")
+target_include_directories(magic-duel PRIVATE "${SHANDALAR_SRC_ROOT}/magic/src")
 set(magic_shell_port_sources
   ${SHANDALAR_MAGIC_SHELL_SOURCES}
   ../magic/src/magic_shell_port.c
   ../magic/src/magic_shell_resources.c
 )
+# Only the shell sources may see these: on Windows they hide the C runtime's
+# <process.h> and <mmsystem.h>.
+set(magic_shell_compat_dirs "${SHANDALAR_SRC_ROOT}/magic/shell_compat")
+if(NOT WIN32)
+  list(APPEND magic_shell_compat_dirs "${SHANDALAR_SRC_ROOT}/magic/shell_compat/posix")
+endif()
+set_source_files_properties(${magic_shell_port_sources} PROPERTIES
+  INCLUDE_DIRECTORIES "${magic_shell_compat_dirs}")
 if(MSVC)
   set_source_files_properties(${magic_shell_port_sources} PROPERTIES COMPILE_OPTIONS
     "/FI${SHANDALAR_SRC_ROOT}/manalinkeh/mok_manalink_redirects.h;/FI${SHANDALAR_SRC_ROOT}/magic/src/magic_shell_port.h")

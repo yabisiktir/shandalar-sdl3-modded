@@ -6,7 +6,9 @@
  *   simulated AI matches) run to completion when started, and waiting on
  *   them, on mutexes or on events returns at once.
  * - There is no ManaLink: the network interface reports no opponent.
- * - Helpers (Write.exe, WinHelp, FaceMaker.exe, Tutorial.exe) are not run.
+ * - Write.exe opens the text file with the system's default app, Shandalar.exe
+ *   starts this port's Shandalar; the other helpers (WinHelp, FaceMaker.exe,
+ *   Tutorial.exe) are not run.
  */
 #ifndef SHANDALAR_MAGIC_SHELL_PORT_H
 #define SHANDALAR_MAGIC_SHELL_PORT_H
@@ -17,6 +19,46 @@
 
 /* sdl_main.c calls the shell's WinMain under this name. */
 #define WinMain magic_shell_WinMain
+
+/* As in gdi_compat.h: give the port's versions names of their own, so that on
+ * Windows they neither clash with nor replace the system functions and CRT
+ * threads that SDL and the C runtime link to. */
+#define CharLowerA MagicShellCharLowerA
+#define CharUpperA MagicShellCharUpperA
+#define CreateEventA MagicShellCreateEventA
+#define CreateMutexA MagicShellCreateMutexA
+#define CreateProcessA MagicShellCreateProcessA
+#define DeleteFileA MagicShellDeleteFileA
+#define EqualRect MagicShellEqualRect
+#define FindClose MagicShellFindClose
+#define FindFirstFileA MagicShellFindFirstFileA
+#define FindNextFileA MagicShellFindNextFileA
+#define GetCursor MagicShellGetCursor
+#define GetExitCodeThread MagicShellGetExitCodeThread
+#define GetFileTitleA MagicShellGetFileTitleA
+#define GetFileVersionInfoA MagicShellGetFileVersionInfoA
+#define GetFileVersionInfoSizeA MagicShellGetFileVersionInfoSizeA
+#define GetOpenFileNameA MagicShellGetOpenFileNameA
+#define GetUpdateRgn MagicShellGetUpdateRgn
+#define IsCharAlphaNumericA MagicShellIsCharAlphaNumericA
+#define RectInRegion MagicShellRectInRegion
+#define RegOpenKeyA MagicShellRegOpenKeyA
+#define ReleaseMutex MagicShellReleaseMutex
+#define ResetEvent MagicShellResetEvent
+#define ResumeThread MagicShellResumeThread
+#define SetEvent MagicShellSetEvent
+#define SetFileAttributesA MagicShellSetFileAttributesA
+#define SetRectEmpty MagicShellSetRectEmpty
+#define SetThreadPriority MagicShellSetThreadPriority
+#define ShowScrollBar MagicShellShowScrollBar
+#define SuspendThread MagicShellSuspendThread
+#define VerQueryValueA MagicShellVerQueryValueA
+#define WaitForSingleObject MagicShellWaitForSingleObject
+#define WinExec MagicShellWinExec
+#define _beginthread MagicShell_beginthread
+#define _beginthreadex MagicShell_beginthreadex
+#define _endthread MagicShell_endthread
+#define _endthreadex MagicShell_endthreadex
 
 #include <windows.h>
 #include <commdlg.h>
@@ -166,7 +208,9 @@ BOOL ShowScrollBar(HWND window, int bar, BOOL show);
 int GetUpdateRgn(HWND window, void *region, BOOL erase);
 BOOL RectInRegion(void *region, const RECT *rect);
 LONG RegOpenKeyA(HKEY key, LPCSTR subkey, HKEY *result);
+#ifndef _WIN32
 void _tzset(void);
+#endif
 DWORD SuspendThread(HANDLE thread);
 DWORD ResumeThread(HANDLE thread);
 HANDLE CreateEventA(void *attributes, BOOL manual_reset, BOOL initial_state, LPCSTR name);
