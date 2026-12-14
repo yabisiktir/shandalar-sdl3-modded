@@ -8800,7 +8800,8 @@ static int this_dies_trigger_impl(int player, int card, event_t event, resolve_t
 			  legacy = create_legacy_effect_for_opponent(player, card, effect_this_dies, -1, -1);
 			}
 
-		  ASSERT(legacy != -1);
+		  if (legacy == -1)
+			break;	// no room for another effect card
 		  card_instance_t* leg = get_card_instance(who_gets_trigger, legacy);
 		  if (get_owner(t_player, t_card) == 0)
 			leg->state &= ~STATE_OWNED_BY_OPPONENT;
@@ -12946,7 +12947,7 @@ int declare_attackers_trigger_test(int player, int card, event_t event, declare_
 
 /* Attacker/keyword helpers. */
 
-int charge_mana_for_activated_ability(int player, int card, int cless, int black, int blue, int green, int red, int white){
+static int charge_mana_for_activated_ability_impl(int player, int card, int cless, int black, int blue, int green, int red, int white){
 	if( check_special_flags2(player, card, SF2_MYCOSYNTH_LATTICE) ){
 		cless+=(black+blue+green+red+white);
 		black = blue = green = red = white = 0;
@@ -12975,6 +12976,34 @@ int charge_mana_for_activated_ability(int player, int card, int cless, int black
 		}
 	}
 	return 0;
+}
+
+static int paying_for_ability[2][151];	// how often, as paying may use the card's own mana ability
+static int resolving_payments;			// charge_mana_while_resolving() within itself
+
+// Conceding leaves a duel from the middle of these.
+void reset_payment_guards(void){
+	memset(paying_for_ability, 0, sizeof(paying_for_ability));
+	resolving_payments = 0;
+}
+
+int is_paying_for_own_ability(int player, int card){
+	return player >= 0 && player <= 1 && card >= 0 && card <= 150 && paying_for_ability[player][card];
+}
+
+int charge_mana_for_activated_ability(int player, int card, int cless, int black, int blue, int green, int red, int white){
+	if( player < 0 || player > 1 || card < 0 || card > 150 ){
+		return charge_mana_for_activated_ability_impl(player, card, cless, black, blue, green, red, white);
+	}
+	// Orochi Leafcaller, which needs no tapping, was autotapped to pay for itself, again and again.
+	if( paying_for_ability[player][card] >= 2 ){
+		spell_fizzled = 1;
+		return 0;
+	}
+	paying_for_ability[player][card]++;
+	int result = charge_mana_for_activated_ability_impl(player, card, cless, black, blue, green, red, white);
+	paying_for_ability[player][card]--;
+	return result;
 }
 
 int charge_mana_for_activated_ability_while_resolving(int player, int card, event_t event, int colorless, int black, int blue, int green, int red, int white)
@@ -17612,12 +17641,21 @@ int charge_mana_multi_a(int player, int colorless, int black, int blue, int gree
 
 int charge_mana_while_resolving(int player, int card, event_t event, int charged_player, color_t color, int amount)
 {
+  /* Paying can set off another trigger that asks for payment, as with two Sludge
+   * Striders, without end. Past a few of them, count it as not paid. */
+  if (resolving_payments >= 6)
+	{
+	  spell_fizzled = 1;
+	  return 0;
+	}
+  ++resolving_payments;
   if (event == EVENT_UPKEEP_TRIGGER_ABILITY)
 	event = EVENT_RESOLVE_TRIGGER;
   put_card_or_activation_onto_stack(player, card, event, 0, 0);
   ldoubleclicked = spell_fizzled = 0;
   charge_mana(charged_player, color, amount);
   obliterate_top_card_of_stack();
+  --resolving_payments;
   return spell_fizzled == 1 ? 0 : 1;
 }
 
@@ -18720,6 +18758,9 @@ int is_what(int player, int card, int test_type){
 	int typ;
 	if( player == -1 ){
 		typ = cards_data[card].type;
+	}
+	else if( player < 0 || player > 1 || card < 0 || card > 150 ){
+		return 0;	// e.g. Guardian Beast asks about affected_card during events that don't set it
 	}
 	else{
 		typ = get_card_data(player, card)->type;
@@ -20157,8 +20198,10 @@ int manland_shared(int player, int card, event_t event, int colorless, int black
 
 	if(event == EVENT_CAN_ACTIVATE ){
 		int result = 0;
+		// The computer can't pay with this land's own mana, but has_mana() counts it; one short, it would try forever.
+		int own_mana = player == AI && ! is_tapped(player, card) && can_produce_mana(player, card);
 		set_special_flags(player, card, SF_MANA_PRODUCER_DISABLED_FOR_AI);
-		if( generic_activated_ability(player, card, event, GAA_TYPE_CHANGE, colorless, black, blue, green, red, white, 0, 0, 0) ){
+		if( generic_activated_ability(player, card, event, GAA_TYPE_CHANGE, colorless + own_mana, black, blue, green, red, white, 0, 0, 0) ){
 			if( get_id(player, card) != CARD_ID_NANTUKO_MONASTERY || has_threshold(player) ){
 				result =  1;
 			}
@@ -20321,12 +20364,21 @@ void global_type_change(int player, int card, event_t event, int t_player, int a
         {
           int newtype = g_card_count;
           int end = newtype + 16;
+          int changed_type = cards_data[event_result].type | added_type;
+          int changed_pow = pow == 16384 ? get_cmc(affected_card_controller, affected_card) : pow;
+          int changed_tou = tou == 16384 ? get_cmc(affected_card_controller, affected_card) : tou;
 
           for (; newtype < end; ++newtype)
           {
             if (cards_data[newtype].id == cards_data[event_result].id)
             {
-              if (new_make_test(player, newtype, -1, this_test))
+              /* What this effect made earlier may not pass its test any more: March of the
+               * Machines looks for noncreatures. Without reusing it, all slots fill up. */
+              if ((cards_data[newtype].type == changed_type &&
+                   cards_data[newtype].power == changed_pow &&
+                   cards_data[newtype].toughness == changed_tou &&
+                   (int)cards_data[newtype].static_ability == key) ||
+                  new_make_test(player, newtype, -1, this_test))
               {
                 event_result = newtype;
                 goto found;
@@ -20338,12 +20390,8 @@ void global_type_change(int player, int card, event_t event, int t_player, int a
           if (newtype != -1)
           {
             cards_data[newtype].type |= added_type;
-            if (pow == 16384)
-              pow = get_cmc(affected_card_controller, affected_card);
-            cards_data[newtype].power = pow;
-            if (tou == 16384)
-              tou = get_cmc(affected_card_controller, affected_card);
-            cards_data[newtype].toughness = tou;
+            cards_data[newtype].power = changed_pow;
+            cards_data[newtype].toughness = changed_tou;
             cards_data[newtype].static_ability = key;
             event_result = newtype;
           }

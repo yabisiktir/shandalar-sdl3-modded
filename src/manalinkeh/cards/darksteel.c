@@ -489,7 +489,9 @@ int card_blinkmoth_nexus(int player, int card, event_t event){
 								 && instance->targets[1].player != 66 && can_produce_mana(player, card));
 		int ai_priority_generate_mana = -1;
 
-		int can_animate = can_use_activated_abilities(player, card) && has_mana_for_activated_ability(player, card, MANACOST_X(1));
+		// The computer does not pay with this land (below), so its mana must not count either, or it tries forever.
+		int can_animate = can_use_activated_abilities(player, card) &&
+						  has_mana_for_activated_ability(player, card, MANACOST_X(1 + (player == AI && can_generate_mana)));
 		int ai_priority_animate = (is_what(player, card, TYPE_CREATURE)
 								   || (current_turn == player && current_phase > PHASE_MAIN1)
 								   || (current_turn != player && current_phase != PHASE_BEFORE_BLOCKING)) ? 0 : 2;

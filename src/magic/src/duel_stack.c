@@ -2038,6 +2038,8 @@ int dispatch_function_to_all_cards_in_play(int player, int card, in_play_card_ca
 // FUNCTION: SHANDALAR 0x0046a7c0
 int process_response_actions(int reason_for_trigger_controller, const char *prompt)
 {
+  unsigned int mandatory_card;
+  int mandatory_player;
   int selection_done;           // local_29c
   char prompt_format[300];      // local_29c
   unsigned int selected_card;   // local_170
@@ -2217,6 +2219,8 @@ int process_response_actions(int reason_for_trigger_controller, const char *prom
 
   num_candidates = response_mask = 0;
   maybe_card = 0xffffffffU;
+  mandatory_card = 0xffffffffU;
+  mandatory_player = -1;
 
   if (g_duel_ai_mode_state != 1 ||
       (g_trigger_condition != -1 &&
@@ -2261,6 +2265,12 @@ int process_response_actions(int reason_for_trigger_controller, const char *prom
           }
         }
       }
+    }
+
+    if (g_trigger_condition != -1)
+    {
+      mandatory_card = maybe_card;
+      mandatory_player = maybe_player;
     }
 
     if (maybe_card == 0xffffffffU)
@@ -2490,7 +2500,11 @@ int process_response_actions(int reason_for_trigger_controller, const char *prom
 
           case -2:
             selection_done = 1;
-            selected_card = 0xffffffffU;
+            /* Done turns down optional triggers. One that must happen is still
+             * there, and asking again for it would never end. */
+            selected_card = mandatory_card;
+            if (mandatory_card != 0xffffffffU)
+              selected_player = mandatory_player;
 
             g_activation_dispatch_flags &= ~2;
             if (g_trigger_condition != -1)

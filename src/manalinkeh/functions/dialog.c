@@ -393,9 +393,16 @@ dialog_impl(int player, int card, event_t event, ...)
 			any_99 = 1;
 			break;
 		}
+	else if (choices == MAX_CHOICES)
+	  {
+		/* No room, e.g. for Myr Welder's last imprinted card. Leave it out. */
+		(void)va_arg(args, int);
+		(void)va_arg(args, int);
+		if (planeswalker_loyalty)
+		  (void)va_arg(args, int);
+	  }
 	else
 	  {
-		ASSERT(choices < MAX_CHOICES);
 		choice[choices].text = arg;
 		choice[choices].legality = va_arg(args, int);
 		choice[choices].ai_priority = va_arg(args, int);

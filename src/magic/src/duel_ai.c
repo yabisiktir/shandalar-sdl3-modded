@@ -437,7 +437,7 @@ int g_ai_combat_search_width_by_depth[16] = {4, 4, 4, 4, 3, 2, 1, 1, 1, 1, 1, 1,
 int choose_ai_main_phase_action(int player)
 {
   unsigned int land_colors_needed;
-  unsigned int candidates[20];
+  unsigned int candidates[152]; /* every card, and passing */
   int color;
   unsigned int result;
   unsigned int selected_color;
@@ -800,7 +800,7 @@ int choose_ai_main_phase_action(int player)
         g_ai_recorded_action_type = 2;
         replay_ai_action_selection();
         rewind_recorded_action();
-        if (g_ai_recorded_choice >= candidate_count)
+        if (g_ai_recorded_choice < 0 || g_ai_recorded_choice >= candidate_count)
         {
           g_ai_recorded_choice = candidate_count - 1;
         }
@@ -822,7 +822,7 @@ int choose_ai_main_phase_action(int player)
   {
     g_ai_recorded_action_type = 2;
     replay_ai_action_selection();
-    if (g_ai_recorded_choice >= candidate_count)
+    if (g_ai_recorded_choice < 0 || g_ai_recorded_choice >= candidate_count)
     {
       g_ai_recorded_choice = candidate_count - 1;
     }
