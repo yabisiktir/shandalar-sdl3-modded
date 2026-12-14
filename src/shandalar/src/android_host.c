@@ -1,6 +1,7 @@
 /* Android parts of the SDL host; the Java side is in src/android. */
 #ifdef __ANDROID__
 #include "android_host.h"
+#include "android_report.h"
 
 #include <jni.h>
 
@@ -255,6 +256,7 @@ static bool take_due_event(SDL_Event *event)
 
 bool shandalar_android_poll_event(SDL_Event *event)
 {
+  shandalar_report_heartbeat();
   glide();
   if (g_touch.adventure && g_touch.phase == TOUCH_PENDING &&
       SDL_GetTicks() - g_touch.down_at >= WALK_HOLD_MS) {

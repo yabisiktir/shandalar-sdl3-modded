@@ -4,6 +4,8 @@
 
     <uses-feature android:glEsVersion="0x00020000" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <!-- Only for problem reports the player agrees to send. -->
+    <uses-permission android:name="android.permission.INTERNET" />
 
     <!-- The native libraries are packed compressed, so Android unpacks them. -->
     <application
@@ -13,6 +15,7 @@
         android:extractNativeLibs="true"
         android:hardwareAccelerated="true"
         android:icon="@mipmap/ic_launcher"
+        android:networkSecurityConfig="@xml/network_security"
         android:label="@string/duel_name">
 
         <!-- Lets adb's user profile release builds (simpleperf). -->
@@ -32,6 +35,9 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity-alias>
         <activity-alias
             android:name=".ShandalarLauncher"
@@ -42,6 +48,9 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity-alias>
 
         <activity

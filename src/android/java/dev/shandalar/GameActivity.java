@@ -4,6 +4,9 @@ import android.app.AlertDialog;
 import android.app.Dialog;
 import android.content.Intent;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
 import android.text.Editable;
 import android.text.InputType;
 import android.text.TextWatcher;
@@ -42,6 +45,21 @@ public abstract class GameActivity extends SDLActivity {
     private PinchZoom zoom;
     private boolean touchCancelled;
 
+    /** No picture for this long: frozen, or a phone slower than any we know. */
+    private static final long FROZEN_AFTER_MS = 20_000;
+    private static final long WATCH_EVERY_MS = 2_000;
+
+    private final Handler watcher = new Handler(Looper.getMainLooper());
+    private long frozenAfter = FROZEN_AFTER_MS;
+    private long watchedSince;
+    /** The game thread waits for an answer to one of our dialogs. */
+    private volatile boolean asking;
+    private AlertDialog frozenDialog;
+
+    private static native long nativeLastFrame();
+
+    private static native boolean nativeCapture(String path);
+
     protected abstract String gameLibrary();
 
     @Override
@@ -49,6 +67,117 @@ public abstract class GameActivity extends SDLActivity {
         super.onCreate(state);
         if (mLayout != null) { // null if SDL could not start
             zoom = new PinchZoom(mLayout);
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        watchedSince = SystemClock.uptimeMillis();
+        watcher.postDelayed(this::watch, WATCH_EVERY_MS);
+    }
+
+    @Override
+    protected void onPause() {
+        watcher.removeCallbacksAndMessages(null);
+        // For "Report a problem" on the app's icon: the player has to leave a stuck game for it.
+        capture(CrashReports.lastState(this));
+        super.onPause();
+    }
+
+    private synchronized boolean capture(File file) {
+        try {
+            return nativeLastFrame() != 0 && nativeCapture(file.getPath());
+        } catch (UnsatisfiedLinkError e) {
+            return false; // the game's library did not load
+        }
+    }
+
+    /** Looks a few times, to tell what the game is stuck in from what that happens to be doing. */
+    private void captureFreeze(File file) {
+        capture(file);
+        File sample = new File(getCacheDir(), "sample.txt");
+        for (int i = 0; i < 6; i++) {
+            SystemClock.sleep(70 + 40 * i);
+            if (!capture(sample)) {
+                return;
+            }
+            CrashReports.addSample(file, sample);
+        }
+    }
+
+    private void watch() {
+        watcher.postDelayed(this::watch, WATCH_EVERY_MS);
+        long lastFrame;
+        try {
+            lastFrame = nativeLastFrame();
+        } catch (UnsatisfiedLinkError e) {
+            return;
+        }
+        long now = SystemClock.uptimeMillis();
+        if (lastFrame == 0 || asking) {
+            watchedSince = now;
+            return;
+        }
+        long still = now - Math.max(lastFrame, watchedSince);
+        if (still < WATCH_EVERY_MS * 2) {
+            frozenAfter = FROZEN_AFTER_MS;
+            if (frozenDialog != null) { // it was only slow
+                frozenDialog.dismiss();
+                frozenDialog = null;
+            }
+        } else if (still > frozenAfter && frozenDialog == null) {
+            File file = CrashReports.newReport(this, "freeze");
+            new Thread(() -> captureFreeze(file), "Report").start();
+            frozenDialog = new AlertDialog.Builder(this)
+                .setTitle(R.string.frozen_title)
+                .setMessage(R.string.frozen_message)
+                .setCancelable(false)
+                .setPositiveButton(R.string.frozen_close, (dialog, which) -> {
+                    // The report is offered when the game starts again, which it does now.
+                    startActivity(new Intent(this, SetupActivity.class)
+                        .putExtra(SetupActivity.ADVENTURE, this instanceof ShandalarActivity)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
+                    finishAndRemoveTask();
+                    watcher.postDelayed(() -> android.os.Process.killProcess(android.os.Process.myPid()), 500);
+                })
+                .setNegativeButton(R.string.frozen_wait, (dialog, which) -> {
+                    file.delete();
+                    frozenDialog = null;
+                    frozenAfter = still + 60_000;
+                })
+                .show();
+        }
+    }
+
+    /** Called from the game thread, by its "Report a problem..." menu entry. */
+    @SuppressWarnings("unused")
+    public void reportProblem() {
+        runOnUiThread(() -> {
+            File file = CrashReports.newReport(this, "player");
+            capture(file);
+            CrashReports.ask(this, file, () -> { });
+        });
+    }
+
+    @Override
+    public int messageboxShowMessageBox(int flags, String title, String message, int[] buttonFlags,
+            int[] buttonIds, String[] buttonTexts, int[] colors) {
+        asking = true;
+        try {
+            return super.messageboxShowMessageBox(flags, title, message, buttonFlags, buttonIds,
+                buttonTexts, colors);
+        } finally {
+            asking = false;
+        }
+    }
+
+    private String waitForAnswer(SynchronousQueue<String> answer) throws InterruptedException {
+        asking = true;
+        try {
+            return answer.take();
+        } finally {
+            asking = false;
         }
     }
 
@@ -88,6 +217,8 @@ public abstract class GameActivity extends SDLActivity {
         user.mkdirs();
         nativeSetenv("SHANDALAR_USER_DATA_DIR", user.getPath());
         nativeSetenv("TMPDIR", getCacheDir().getPath());
+        nativeSetenv("SHANDALAR_REPORT_DIR", CrashReports.folder(this).getPath());
+        nativeSetenv("SHANDALAR_VERSION", CrashReports.setting(this, "version"));
     }
 
     @Override
@@ -121,7 +252,7 @@ public abstract class GameActivity extends SDLActivity {
         String[] items = new String(lines, Charset.forName("windows-1252")).split("\n", -1);
         SynchronousQueue<String> answer = new SynchronousQueue<>();
         runOnUiThread(() -> askItem(items, current, answer));
-        String chosen = answer.take();
+        String chosen = waitForAnswer(answer);
         return chosen.isEmpty() ? -1 : Integer.parseInt(chosen);
     }
 
@@ -225,7 +356,7 @@ public abstract class GameActivity extends SDLActivity {
                 askSavedGame(dir, extension, answer);
             }
         });
-        String path = answer.take();
+        String path = waitForAnswer(answer);
         return path.isEmpty() ? null : path;
     }
 
