@@ -74,6 +74,7 @@ add_library(shandalar_duel_engine STATIC
   src/iniFile.c
   src/magic_runtime.c
   src/android_host.c
+  src/android_report.c
   src/modded_card_rendering.c
   src/manalinkeh_host_abi.c
   src/manalinkeh_host_bridge.c

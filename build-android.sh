@@ -80,6 +80,12 @@ if (( bundle_assets || push_data )); then
   done
 fi
 
+# Uncommitted changes get a name of their own: a report only makes sense with the same code.
+version=$(git -C "$repo_dir" describe --tags --always 2>/dev/null || echo dev)
+changes=$(cd "$repo_dir" && { git diff HEAD; git ls-files -z --others --exclude-standard -- src | xargs -0 cat; } 2>/dev/null \
+  | git hash-object --stdin 2>/dev/null | cut -c1-7)
+[[ -z $changes || $changes == e69de29 ]] || version+="-$changes" # the hash of nothing
+
 # Native libraries, one build per ABI.
 apk_dir="$build_dir/apk"
 rm -rf "$apk_dir"
@@ -97,19 +103,28 @@ for abi in $abis; do
     -DSHANDALAR_BUILD_TESTS=OFF
   cmake --build "$native" --parallel --target shandalar magic-duel
   mkdir -p "$apk_dir/lib/$abi"
+  symbols="$build_dir/symbols/$version/$abi"
+  mkdir -p "$symbols"
+  cp "$native/src/shandalar/libshandalar.so" "$native/src/shandalar/libmagic-duel.so" "$symbols/"
   cp "$native/src/shandalar/libshandalar.so" "$native/src/shandalar/libmagic-duel.so" \
     "$native/_deps/sdl3-build/libSDL3.so" "$apk_dir/lib/$abi/"
   strip=("$ndk"/toolchains/llvm/prebuilt/*/bin/llvm-strip)
-  "${strip[0]}" --strip-unneeded "$apk_dir/lib/$abi"/*.so
+  # The games keep their functions' names, for problem reports.
+  "${strip[0]}" --strip-debug "$apk_dir/lib/$abi"/libshandalar.so "$apk_dir/lib/$abi"/libmagic-duel.so
+  "${strip[0]}" --strip-unneeded "$apk_dir/lib/$abi"/libSDL3.so
   sdl_source=$(sed -n 's/^FETCHCONTENT_SOURCE_DIR_SDL3:PATH=//p' "$native/CMakeCache.txt")
   sdl_source=${sdl_source:-$native/_deps/sdl3-src}
+done
+
+# Reports from the last few builds can be read; each takes some 200 MB.
+ls -1dt "$build_dir"/symbols/*/ 2>/dev/null | tail -n +5 | while IFS= read -r old; do
+  rm -rf "$old"
 done
 
 # Resources, then our and SDL's Java classes.
 work="$build_dir/java"
 rm -rf "$work"
 mkdir -p "$work/generated" "$work/classes"
-version=$(git -C "$repo_dir" describe --tags --always 2>/dev/null || echo dev)
 version_code=$(git -C "$repo_dir" rev-list --count HEAD 2>/dev/null || echo 1)
 "$tools/aapt2" compile --dir "$repo_dir/src/android/res" -o "$work/resources.zip"
 "$tools/aapt2" link "$work/resources.zip" \
@@ -151,6 +166,18 @@ sign() { # unsigned.apk signed.apk
 }
 cp "$work/base.apk" "$work/unsigned.apk"
 (cd "$apk_dir" && zip -qr "$work/unsigned.apk" classes*.dex lib)
+# Where problem reports go (README.md), and the version that can read their addresses.
+[[ ${SHANDALAR_REPORT_REPO:-} =~ ^([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)?$ ]] \
+  || fail "SHANDALAR_REPORT_REPO must look like owner/name."
+[[ ${SHANDALAR_REPORT_CLIENT_ID:-} =~ ^[A-Za-z0-9._-]*$ ]] \
+  || fail "SHANDALAR_REPORT_CLIENT_ID must be a GitHub App's client ID."
+[[ ${SHANDALAR_REPORT_TEST_SERVER:-} =~ ^(http://localhost:[0-9]+)?$ ]] \
+  || fail "SHANDALAR_REPORT_TEST_SERVER must be on localhost."
+mkdir -p "$work/report/assets"
+printf '%s=%s\n' version "$version" repository "${SHANDALAR_REPORT_REPO:-}" \
+  client "${SHANDALAR_REPORT_CLIENT_ID:-}" server "${SHANDALAR_REPORT_TEST_SERVER:-}" \
+  > "$work/report/assets/report.properties"
+(cd "$work/report" && zip -q "$work/unsigned.apk" assets/report.properties)
 sign "$work/unsigned.apk" "$build_dir/shandalar.apk"
 install_apk="$build_dir/shandalar.apk"
 

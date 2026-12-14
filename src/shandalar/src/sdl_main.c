@@ -20,6 +20,7 @@
 #ifdef __ANDROID__
 #include <SDL3/SDL_main.h> /* main() is called by SDL's activity */
 #include "android_host.h"
+#include "android_report.h"
 #define SDL_PollEvent shandalar_android_poll_event
 #define GAME_WINDOW_FLAGS (SDL_WINDOW_RESIZABLE | SDL_WINDOW_FULLSCREEN)
 #else
@@ -951,6 +952,9 @@ int main(int argc, char **argv)
   const char *asset_root;
   const char *icon_path = SDL_getenv("SHANDALAR_WINDOW_ICON");
   int result;
+#ifdef __ANDROID__
+  shandalar_report_install();
+#endif
   if (!shandalar_mod_init_from_args(&argc, argv)) {
     SDL_Log("shandalar: mod setup failed: %s", SDL_GetError());
     return 1;

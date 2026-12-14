@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="report"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/report_shortcut">
+        <intent
+            android:action="dev.shandalar.REPORT"
+            android:targetPackage="dev.shandalar"
+            android:targetClass="dev.shandalar.DuelLauncher" />
+    </shortcut>
+</shortcuts>

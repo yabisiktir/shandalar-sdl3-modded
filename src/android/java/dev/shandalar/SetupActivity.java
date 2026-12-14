@@ -18,6 +18,9 @@ import java.io.InputStream;
 
 /** The launcher icons' target: starts the game, after unpacking or asking for its data. */
 public final class SetupActivity extends Activity {
+    /** Start Shandalar rather than Magic Duel, when not started by an icon. */
+    static final String ADVENTURE = "dev.shandalar.ADVENTURE";
+    private static final String REPORT = "dev.shandalar.REPORT";
     private static final int PICK_ZIP = 1;
     private static final Object INSTALLING = new Object();
     private TextView message;
@@ -28,6 +31,17 @@ public final class SetupActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        if (REPORT.equals(getIntent().getAction())) { // the icon's "Report a problem"
+            CrashReports.ask(this, CrashReports.fromLastState(this), this::finish);
+            return;
+        }
+        CrashReports.offerPending(this, this::setUp);
+    }
+
+    private void setUp() {
+        if (isDestroyed()) {
+            return;
+        }
         bundled = GameData.hasNewBundle(this);
         if (!bundled && GameData.isInstalled(this)) {
             startGame();
@@ -73,7 +87,8 @@ public final class SetupActivity extends Activity {
     }
 
     private void startGame() {
-        boolean adventure = getIntent().getComponent() != null
+        boolean adventure = getIntent().getBooleanExtra(ADVENTURE, false)
+            || getIntent().getComponent() != null
             && getIntent().getComponent().getClassName().endsWith("ShandalarLauncher");
         startActivity(new Intent(this, adventure ? ShandalarActivity.class : DuelActivity.class));
         finish();

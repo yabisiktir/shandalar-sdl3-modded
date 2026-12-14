@@ -20,6 +20,7 @@ extern "C" int shandalar_resolve_existing_path(const char *path, char *out, size
 #ifdef __ANDROID__
 #include <string>
 extern "C" int shandalar_android_choose_item(const char *items, int current);
+extern "C" void shandalar_report_by_player(void);
 #endif
 
 namespace {
@@ -1928,6 +1929,17 @@ void draw_popup_menu(void)
       opened_menu = nullptr;
       ImGui::CloseCurrentPopup();
     }
+#ifdef __ANDROID__
+    else {
+      ImGui::Separator();
+      if (ImGui::MenuItem("Report a problem...")) {
+        shandalar_win32_dismiss_popup();
+        opened_menu = nullptr;
+        ImGui::CloseCurrentPopup();
+        shandalar_report_by_player();
+      }
+    }
+#endif
     ImGui::EndPopup();
   } else if (opened_menu == menu) {
     shandalar_win32_dismiss_popup();

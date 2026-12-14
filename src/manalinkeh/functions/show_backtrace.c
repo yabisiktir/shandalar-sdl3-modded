@@ -23,6 +23,9 @@ unsigned short WINAPI RtlCaptureStackBackTrace(DWORD FramesToSkip, DWORD FramesT
 #endif
 
 void popup(const char* title, const char* fmt, ...);
+#ifdef __ANDROID__
+void shandalar_report_note(const char *text);
+#endif
 
 void
 show_backtrace(const char* title, const char* header)
@@ -32,6 +35,12 @@ show_backtrace(const char* title, const char* header)
     fflush(stderr);
     abort();
   }
+#ifdef __ANDROID__
+  char note[300];
+  snprintf(note, sizeof(note), "%s: %s", title, header);
+  shandalar_report_note(note); /* goes into the next problem report */
+  return;
+#endif
 #ifndef __EMSCRIPTEN__
   void *frames[100];
 
