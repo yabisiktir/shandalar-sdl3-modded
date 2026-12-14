@@ -20,6 +20,11 @@ int do_multikicker(int player, int card, event_t event, int colorless, int black
 						set_special_flags(player, card, SF_KICKED);
 						result++;
 					}
+					else{
+						// Not paid: stop kicking. The computer would say yes again, forever.
+						spell_fizzled = 0;
+						break;
+					}
 				}
 				else{
 					break;

@@ -966,7 +966,7 @@ int card_personal_sanctuary(int player, int card, event_t event){
     if( event == EVENT_PREVENT_DAMAGE ){
 	    if( in_play(player, card) && ! is_humiliated(player, card, AL_STATIC) ){
 		    card_instance_t *damage = damage_being_prevented(event);
-		    if( current_turn == player && damage->damage_target_card == -1 && damage->damage_target_player == player &&
+		    if( damage && current_turn == player && damage->damage_target_card == -1 && damage->damage_target_player == player &&
 			     ! damage_is_to_planeswalker(damage) )
 		    {
 			    prevent_damage(affected_card_controller, affected_card, -1);

@@ -474,7 +474,7 @@ int ai_replayed_card_choice(int player, const unsigned int *candidates, int coun
 int choose_ai_main_phase_action(int player)
 {
   unsigned int land_colors_needed;
-  unsigned int candidates[20];
+  unsigned int candidates[152]; /* every card, and passing */
   int color;
   unsigned int result;
   unsigned int selected_color;

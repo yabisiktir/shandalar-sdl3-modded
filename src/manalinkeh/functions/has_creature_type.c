@@ -314,8 +314,10 @@ static int is_changeling(int player, int card)
 #define EXT_MAX_SUBTYPES 12
 void reset_subtypes(card_instance_t* inst, iid_t iid)
 {
-	card_ptr_t* cp = cards_ptr[cards_data[iid].id];
+	card_ptr_t* cp = cards_data[iid].id < 0xffff ? cards_ptr[cards_data[iid].id] : NULL;
 	int16_t st;
+	if (!cp)
+		return;	// a changed card type that was freed while the card still used it
 	for (int i = 0; i < 7; ++i){
 		st = cp->types[i] <= 0 ? SUBTYPE_INVALID : cp->types[i];
 	//	st = cp->types[i];
@@ -670,6 +672,12 @@ void get_subtypes_by_csvid(int player, int csvid, reported_subtypes_t *my_subtyp
 
 void get_subtypes(int player, int card, reported_subtypes_t *my_subtypes)
 {
+  if (player == -1 && card >= 0)
+  {
+    /* Here card is a card type: one in a library, e.g. for kinship. */
+    get_subtypes_by_csvid(-1, cards_data[card].id, my_subtypes);
+    return;
+  }
   if (player == -1 || card == -1)
   {
     backtrace_and_abort("functions/has_creature_type.c:683\nplayer != -1 && card != -1");
@@ -768,6 +776,9 @@ int has_subtype(int player, int card, subtype_t subtype){
 		return 1;
 	if( subtype == SUBTYPE_IMPOSSIBLE )
 		return 0;
+
+	if( player == -1 && card >= 0 )	// a card type rather than a card
+		return has_subtype_by_id(-1, cards_data[card].id, subtype);
 
 	ASSERT(player >= 0 && card >= 0 && player <=1 && card <= 150 && get_card_instance(player, card)  != NULL );	// Call has_subtype_by_id for cards not backed by an instance
 

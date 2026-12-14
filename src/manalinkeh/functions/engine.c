@@ -2488,6 +2488,8 @@ void recopy_card_onto_stack(int a1)
 {
 
   int pos = stack_size - 1;
+  if (pos < 0)
+    return;
 
   card_instance_t *stack_inst = get_card_instance(stack_cards[pos].player, stack_cards[pos].card);
   if (stack_inst->internal_card_id == activation_card)

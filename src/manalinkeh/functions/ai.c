@@ -567,10 +567,16 @@ int ai_decision_phase(int player, int *phase_code_to_go_to, int *becomes_second_
   return 0;
 }
 
+int is_paying_for_own_ability(int player, int card);
+
 int can_autotap(int player, int card, autotap_t autotap_flags){
 	// 0x42fda0
   card_instance_t* inst = in_play(player, card);
   if( !inst )
+	return 0;
+
+  // Don't tap Mishra's Factory to animate it.  The computer counted on that mana, so leave it that.
+  if( player != AI && is_paying_for_own_ability(player, card) )
 	return 0;
 
   iid_t iid = inst->internal_card_id;

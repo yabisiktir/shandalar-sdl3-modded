@@ -3852,8 +3852,13 @@ int card_curse_of_the_pierced_heart(int player, int card, event_t event ){
 	        td.zone = TARGET_ZONE_CREATURE_OR_PLAYER;
 			td.allowed_controller = instance->targets[0].player;
 
-		    if( can_target(&td) && pick_target(&td, "TARGET_PLAYER_OR_PLANESWALKER" ) ){
-			    damage_target0(player, card, 1);
+		    if( can_target(&td) ){
+			    // targets[0] is the cursed player; choosing a target, or cancelling, must not lose it.
+			    target_t cursed = instance->targets[0];
+			    if( pick_target(&td, "TARGET_PLAYER_OR_PLANESWALKER" ) ){
+				    damage_target0(player, card, 1);
+			    }
+			    instance->targets[0] = cursed;
 		    }
 		}
 	}

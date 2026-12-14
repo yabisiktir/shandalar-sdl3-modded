@@ -375,6 +375,9 @@ int get_card_image_number(int csvid, int player, int card)
   if (__builtin_expect(csvid < 0 || player < 0 || card < 0, 0))
 	return 0;
 
+  if (csvid >= 0xffff || !cards_ptr[csvid])	// a freed card type
+	return 0;
+
   int num_pics = cards_ptr[csvid]->num_pics;
   if (__builtin_expect(num_pics <= 1, 1))
 	return 0;

@@ -238,8 +238,11 @@ static const card_instance_t card_instance_template =
   .parent_card = -1
 };
 
+void reset_payment_guards(void);
+
 void initialize_card_extensions(void)
 {
+  reset_payment_guards();
   extern unsigned char manalinkeh_wish_collection_used[500];
   memset(manalinkeh_wish_collection_used, 0, sizeof(manalinkeh_wish_collection_used));
   for (int player = 0; player < 2; ++player)
@@ -337,6 +340,21 @@ int add_card_to_hand(int player, int iid){
 void show_backtrace(const char*, const char*);
 SetVoidptr already_displayed = NULL;
 
+/* A card that is not there: what handlers get for an impossible index, such as
+ * the -1 of an effect that found no room, instead of the memory beside the
+ * table. Reset every time, as they also write to it. */
+static card_instance_t* absent_card_instance(void)
+{
+  static card_instance_t absent;
+  static card_ext_t absent_ext;
+  absent_ext = card_ext_template;
+  absent = card_instance_template;
+  absent.ext = &absent_ext;
+  return &absent;
+}
+
+#define IS_CARD_INDEX(player, card) ((card) >= 0 && (card) <= 150 && (player) >= 0 && (player) <= 1)
+
 extern card_instance_t raw_card_instances[2][151];
 card_instance_t* get_card_instance(int player, int card)
 {
@@ -349,6 +367,8 @@ card_instance_t* get_card_instance(int player, int card)
 	  show_backtrace("bad parameters", buf);
 	}
 
+  if (!IS_CARD_INDEX(player, card))
+	return absent_card_instance();
   return &raw_card_instances[player][card];
 }
 
@@ -364,6 +384,8 @@ card_instance_t* get_displayed_card_instance(int player, int card)
 	  show_backtrace("bad parameters", buf);
 	}
 
+  if (!IS_CARD_INDEX(player, card))
+	return absent_card_instance();
   return &raw_displayed_card_instances[player][card];
 }
 
@@ -378,6 +400,8 @@ card_instance_t* in_play(int player, int card)
 	  show_backtrace("bad parameters", buf);
 	}
 
+  if (!IS_CARD_INDEX(player, card))
+	return NULL;
   card_instance_t* inst = &raw_card_instances[player][card];
   if (inst->internal_card_id >= 0
 	  && (inst->state & (STATE_OUBLIETTED|STATE_INVISIBLE|STATE_IN_PLAY)) == STATE_IN_PLAY)

@@ -2761,6 +2761,19 @@ int card_triskelion(int player, int card, event_t event){
 	return triskelion_like_creature(player, card, event, 3, MANACOST0);
 }
 
+/* Activations of this card waiting on the stack. */
+static int pending_activations(int player, int card){
+	int count = 0;
+	int i;
+	for(i=0; i<stack_size; i++){
+		card_instance_t *inst = get_card_instance(stack_cards[i].player, stack_cards[i].card);
+		if( inst->internal_card_id == activation_card && inst->parent_controller == player && inst->parent_card == card ){
+			count++;
+		}
+	}
+	return count;
+}
+
 int card_urzas_avenger(int player, int card, event_t event){
 	/* CARD_ID_URZAS_AVENGER	539
 	Urza's Avenger	|6
@@ -2774,7 +2787,8 @@ int card_urzas_avenger(int player, int card, event_t event){
 
 	if( event == EVENT_CAN_ACTIVATE ){
 		int result = generic_activated_ability(player, card, event, 0, MANACOST0, 0, NULL, NULL);
-		return player == AI ? result && get_toughness(player, card) > 1 : result;
+		// -1/-1 comes only when it resolves; the computer would otherwise activate it for free forever.
+		return player == AI ? result && get_toughness(player, card) - pending_activations(player, card) > 1 : result;
 	}
 
 	if( event == EVENT_ACTIVATE ){
