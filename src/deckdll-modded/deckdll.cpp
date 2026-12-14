@@ -9,6 +9,9 @@
 #include <boost/algorithm/string.hpp>
 #endif
 
+#ifdef __ANDROID__
+#include <string>
+#endif
 #include <ctype.h>
 #ifndef _MSC_VER
 #include <strings.h>
@@ -417,6 +420,14 @@ enum SoundFn
 #define HORZLIST_SIZE_INDEX		24
 
 #define WM_DECKBUILDER_QUERY_DRAG_RECT 0x8443
+#define WM_SHANDALAR_QUERY_SCROLL_STEP 0x8444 // winuser_sdl_compositor.h
+
+#ifdef __ANDROID__
+extern "C" int shandalar_android_choose_item(const char* items, int current);
+#define FULLCARD_HEIGHT 5650	// leaves more of the row below it, for fingers
+#else
+#define FULLCARD_HEIGHT 5900	// in 1/10000 of the window's
+#endif
 
 #define CARD_CSVID_INDEX	0
 #define CARD_AMOUNT_INDEX	4
@@ -4584,6 +4595,36 @@ sub_40E570(HWND hwnd, POINT p2, bool singleclick, bool shifted)
   return 1;
 }
 
+#ifdef __ANDROID__
+// Finds a card by name among those listed. With a keyboard, its name is typed (WM_CHAR).
+static void
+find_card_by_name()
+{
+  std::string names;
+  const int count = static_cast<int>(SendMessage(global_listbox_hwnd, LB_GETCOUNT, 0, 0));
+  for (int i = 0; i < count; ++i)
+    {
+      char name[1024] = "";
+      SendMessage(global_listbox_hwnd, LB_GETTEXT, i, reinterpret_cast<LPARAM>(name));
+      if (i > 0)
+	names += '\n';
+      names += name;
+    }
+
+  if (count <= 0)
+    return;
+
+  const int found = shandalar_android_choose_item(names.c_str(), static_cast<int>(SendMessage(global_listbox_hwnd, LB_GETCURSEL, 0, 0)));
+  if (found < 0 || found >= count)
+    return;
+
+  SendMessage(global_listbox_hwnd, LB_SETCURSEL, found, 0);
+  SendMessage(global_horzlist_hwnd, WM_HSCROLL, MAKELONG(SB_THUMBPOSITION, found), 0);
+  SendMessage(global_horzlist_hwnd, 0x8007, found, 0);
+  SendMessage(GetParent(global_horzlist_hwnd), WM_COMMAND, MAKELONG(GetDlgCtrlID(global_horzlist_hwnd), 1), reinterpret_cast<LPARAM>(global_horzlist_hwnd));
+}
+#endif
+
 LRESULT CALLBACK
 wndproc_HorzListClass(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam)
 {
@@ -4601,6 +4642,9 @@ wndproc_HorzListClass(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam)
 
   switch (msg)
     {
+      case WM_SHANDALAR_QUERY_SCROLL_STEP:
+	return GetWindowLong(hwnd, HORZLIST_WIDTHPLUSSPACE_INDEX);
+
       case WM_DECKBUILDER_QUERY_DRAG_RECT:
 	{
 	  RECT* drag_rect = reinterpret_cast<RECT*>(lparam);
@@ -5300,6 +5344,10 @@ wndproc_DeckSurfaceClass(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam)
 
         if (can_add_debug_card())
           AppendMenu(global_decksurface_popup, MF_ENABLED, RES_MAINMENU_DEBUG_ADD_CARD, "Add card...");
+#ifdef __ANDROID__
+	InsertMenu(global_decksurface_popup, 0, MF_BYPOSITION, RES_MENU_FINDCARD, "Find card...");
+	InsertMenu(global_decksurface_popup, 1, MF_BYPOSITION|MF_SEPARATOR, 0, NULL);
+#endif
 	return 0;
 
       case WM_INITMENU:
@@ -5415,6 +5463,12 @@ wndproc_DeckSurfaceClass(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam)
 	    case RES_MENU_EXIT:
 	      SendMessage(global_main_hwnd, WM_CLOSE, 0, 0);
 	      return 0;
+
+#ifdef __ANDROID__
+	    case RES_MENU_FINDCARD:
+	      find_card_by_name();
+	      return 0;
+#endif
 
 	    case RES_MENU_SORTDECK:
 	      SendMessage(global_decksurface_hwnd, 0x8401, 0, 0);
@@ -6749,7 +6803,7 @@ wndproc_MainClass(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam)
 
         SetRect(&rect_fullcard,
 		0, rect_title.bottom,
-		hgt33, rect_title.bottom + 5900 * global_main_window_height / 10000);
+		hgt33, rect_title.bottom + FULLCARD_HEIGHT * global_main_window_height / 10000);
 
         SetRect(&rect_horzlist,
 		0, global_main_window_height - 22 * global_main_window_height / 100,

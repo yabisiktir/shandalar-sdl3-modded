@@ -2878,6 +2878,13 @@ LRESULT CALLBACK wndproc_MAGICGAME_CardClass(HWND hwnd, UINT msg, WPARAM wparam,
 
   if (msg == WM_MOUSEMOVE || msg == WM_NCMOUSEMOVE)
   {
+#ifdef __ANDROID__
+    /* A finger does not linger: show the card below it at once. */
+    if (g_duel_interface_options.layout != 2)
+    {
+      SendMessageA(hwnd, WM_COMMAND, 0x6e, 0);
+    }
+#endif
     return DefWindowProcA(hwnd, msg, wparam, lparam);
   }
 

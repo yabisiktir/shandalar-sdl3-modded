@@ -12,6 +12,7 @@
     <string name="copied">Copying the game data… %1$d files</string>
     <string name="copy_failed">That did not work: %1$s</string>
     <string name="not_game_data">there is no Cards.dat in the zip.</string>
+    <string name="search">Search</string>
     <string name="save_title">Save game</string>
     <string name="save">Save</string>
     <string name="load_title">Load saved game</string>

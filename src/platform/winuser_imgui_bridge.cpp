@@ -17,6 +17,10 @@
 #ifndef _WIN32
 extern "C" int shandalar_resolve_existing_path(const char *path, char *out, size_t out_size);
 #endif
+#ifdef __ANDROID__
+#include <string>
+extern "C" int shandalar_android_choose_item(const char *items, int current);
+#endif
 
 namespace {
 
@@ -232,6 +236,11 @@ void draw_window_scrollbars(HWND window)
     return;
 
   ImGui::PushID(window);
+#ifdef __ANDROID__
+  ImGui::PushStyleVar(ImGuiStyleVar_FramePadding,
+                      ImVec2(4.0f, (horizontal_extent - ImGui::GetFontSize()) * 0.5f));
+  ImGui::PushStyleVar(ImGuiStyleVar_GrabMinSize, 48.0f);
+#endif
   if ((style & WS_HSCROLL) &&
       GetScrollRange(window, SB_HORZ, &minimum, &maximum) && maximum > minimum) {
     position = GetScrollPos(window, SB_HORZ);
@@ -281,6 +290,9 @@ void draw_window_scrollbars(HWND window)
     if (ImGui::ArrowButton("##scroll-down", ImGuiDir_Down))
       SendMessageA(window, WM_VSCROLL, SB_LINEDOWN, 0);
   }
+#ifdef __ANDROID__
+  ImGui::PopStyleVar(2);
+#endif
   ImGui::PopID();
 }
 
@@ -349,6 +361,24 @@ void draw_static_text(const char *text, const RECT &rect, LONG style,
   draw_list->PopClipRect();
 }
 
+#ifdef __ANDROID__
+const char *const kMenuFont = "TT0298M_.TTF";
+const int kMenuFontSize = 24;
+#endif
+
+/* Null until the next frame the first time it is asked for. */
+ImFont *cached_font(const char *file, int size)
+{
+  for (const CachedFont &cached : g_cached_fonts)
+    if (cached.pixel_size == size && SDL_strcasecmp(cached.file, file) == 0)
+      return cached.font;
+  for (const CachedFont &pending : g_pending_fonts)
+    if (pending.pixel_size == size && SDL_strcasecmp(pending.file, file) == 0)
+      return nullptr;
+  g_pending_fonts.push_back({file, size, nullptr});
+  return nullptr;
+}
+
 ImFont *dialog_control_font(HWND window)
 {
   LOGFONTA description = {};
@@ -369,14 +399,7 @@ ImFont *dialog_control_font(HWND window)
   /* The condensed sans has a separate bold file; ImGui cannot embolden. */
   if (bold && SDL_strcasecmp(file, "TT0298M_.TTF") == 0)
     file = "TT0300M_.TTF";
-  for (const CachedFont &cached : g_cached_fonts)
-    if (cached.pixel_size == size && SDL_strcasecmp(cached.file, file) == 0)
-      return cached.font;
-  for (const CachedFont &pending : g_pending_fonts)
-    if (pending.pixel_size == size && SDL_strcasecmp(pending.file, file) == 0)
-      return nullptr;
-  g_pending_fonts.push_back({file, size, nullptr});
-  return nullptr;
+  return cached_font(file, size);
 }
 
 /* ImGui opens the file itself, so find its spelling on case-sensitive disks. */
@@ -910,7 +933,74 @@ bool draw_classic_edit(HWND window, char *text, size_t text_size, const RECT &re
 }
 
 
+#ifdef __ANDROID__
+const float kClassicScrollbar = 28.0f;
+const float kListRowPadding = 18.0f;
+#else
 const float kClassicScrollbar = 16.0f;
+const float kListRowPadding = 2.0f;
+#endif
+
+/* Lets a finger scroll the current ImGui window, which keeps gliding when let
+ * go. True while a release must not choose the item below it. */
+bool touch_scroll()
+{
+#ifdef __ANDROID__
+  static ImGuiID target;
+  static bool dragging;
+  static float velocity;
+  const ImGuiIO &io = ImGui::GetIO();
+  const ImGuiID id = ImGui::GetID("##touch-scroll");
+  if (ImGui::IsMouseClicked(ImGuiMouseButton_Left) &&
+      ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem) &&
+      io.MousePos.x < ImGui::GetWindowPos().x + ImGui::GetWindowWidth() - kClassicScrollbar) {
+    target = id;
+    dragging = false;
+    velocity = 0.0f;
+  }
+  if (target != id)
+    return false;
+  if (ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+    dragging = dragging || ImGui::IsMouseDragging(ImGuiMouseButton_Left);
+    if (dragging && io.DeltaTime > 0.0f) {
+      ImGui::SetScrollY(ImGui::GetScrollY() - io.MouseDelta.y);
+      velocity += (-io.MouseDelta.y / io.DeltaTime - velocity) * 0.4f;
+    }
+    return dragging;
+  }
+  if (ImGui::IsMouseReleased(ImGuiMouseButton_Left))
+    return dragging;
+  if (!dragging || SDL_fabsf(velocity) < 20.0f) {
+    target = 0;
+    return false;
+  }
+  ImGui::SetScrollY(ImGui::GetScrollY() + velocity * io.DeltaTime);
+  velocity *= SDL_expf(-3.0f * io.DeltaTime);
+#endif
+  return false;
+}
+
+#ifdef __ANDROID__
+/* Android's own list is easier on a finger than a drop-down, and searches. */
+void choose_combo_item(HWND window)
+{
+  const int count = static_cast<int>(SendMessageA(window, CB_GETCOUNT, 0, 0));
+  const int current = static_cast<int>(SendMessageA(window, CB_GETCURSEL, 0, 0));
+  std::string items;
+  for (int i = 0; i < count; ++i) {
+    char item[1024] = {};
+    SendMessageA(window, CB_GETLBTEXT, i, (LPARAM)item);
+    if (i > 0)
+      items += '\n';
+    items += item;
+  }
+  const int chosen = count > 0 ? shandalar_android_choose_item(items.c_str(), current) : -1;
+  if (chosen >= 0 && chosen < count) {
+    SendMessageA(window, CB_SETCURSEL, chosen, 0);
+    send_control_command(window, CBN_SELCHANGE);
+  }
+}
+#endif
 
 /* A Windows 95 vertical scroll bar for the current (scrolling) ImGui window,
  * drawn at its right edge: arrow buttons that repeat while held, a page
@@ -1019,7 +1109,11 @@ bool draw_classic_combo(HWND window, const RECT &rect, bool enabled)
 
   if (clicked && enabled) {
     SetFocus(window);
+#ifdef __ANDROID__
+    choose_combo_item(window);
+#else
     ImGui::OpenPopup("##classic-combo-list");
+#endif
   }
   const int count = static_cast<int>(SendMessageA(window, CB_GETCOUNT, 0, 0));
   const float item_height = ImGui::GetTextLineHeight() + 2.0f;
@@ -1092,8 +1186,9 @@ bool draw_classic_listbox(HWND window, const RECT &rect, LONG style, bool enable
     ImDrawList *list = ImGui::GetWindowDrawList();
     const int count = static_cast<int>(SendMessageA(window, LB_GETCOUNT, 0, 0));
     const bool multiple = (style & LBS_MULTIPLESEL) != 0;
-    const float item_height = ImGui::GetTextLineHeight() + 2.0f;
+    const float item_height = ImGui::GetTextLineHeight() + kListRowPadding;
     const bool scrolls = item_height * count > bottom - top - inset * 2.0f;
+    const bool scrolling = touch_scroll();
     const float item_width = ImGui::GetContentRegionAvail().x - (scrolls ? kClassicScrollbar : 0.0f);
     for (int i = 0; i < count; ++i) {
       char item[1024] = {};
@@ -1106,9 +1201,9 @@ bool draw_classic_listbox(HWND window, const RECT &rect, LONG style, bool enable
       if (selected)
         list->AddRectFilled(origin, ImVec2(origin.x + item_width, origin.y + item_height),
                             kClassicSelection);
-      classic_text(list, ImVec2(origin.x + 2.0f, origin.y + 1.0f),
+      classic_text(list, ImVec2(origin.x + 2.0f, origin.y + kListRowPadding * 0.5f),
                    selected ? kClassicWhite : colors.text, enabled, item);
-      if (clicked && enabled) {
+      if (clicked && enabled && !scrolling) {
         if (multiple)
           SendMessageA(window, LB_SETSEL, !selected, i);
         else
@@ -1494,6 +1589,14 @@ void draw_builtin_control(HWND window)
     char preview[1024] = {};
     if (current >= 0) SendMessageA(window, CB_GETLBTEXT, current, (LPARAM)preview);
     ImGui::SetNextItemWidth(width);
+#ifdef __ANDROID__
+    if (ImGui::BeginCombo("##combo", preview)) {
+      ImGui::CloseCurrentPopup();
+      ImGui::EndCombo();
+      SetFocus(window);
+      choose_combo_item(window);
+    }
+#else
     if (ImGui::BeginCombo("##combo", preview)) {
       int count = static_cast<int>(SendMessageA(window, CB_GETCOUNT, 0, 0));
       for (int i = 0; i < count; ++i) {
@@ -1507,6 +1610,7 @@ void draw_builtin_control(HWND window)
       }
       ImGui::EndCombo();
     }
+#endif
   } else if (SDL_strcasecmp(class_name, "msctls_updown32") == 0) {
     HWND buddy = GetWindow(window, GW_HWNDNEXT);
     RECT buddy_rect = {};
@@ -1625,6 +1729,21 @@ void draw_popups_of_hidden_owners(SDL_Renderer *renderer, HWND owner,
   }
 }
 
+/* Their controls and scroll bars too: the deck builder hides its owner. */
+void draw_control_popups_of_hidden_owners(HWND owner, HWND modal)
+{
+  HWND child = GetWindow(owner, GW_CHILD);
+  if (child)
+    child = GetWindow(child, GW_HWNDLAST);
+  for (; child; child = GetWindow(child, GW_HWNDPREV)) {
+    if (IsWindowVisible(child) && !IsWindowVisible(owner) &&
+        (GetWindowLongA(child, GWL_STYLE) & WS_POPUP) == WS_POPUP)
+      draw_control_tree(child, modal);
+    else
+      draw_control_popups_of_hidden_owners(child, modal);
+  }
+}
+
 void draw_window_overlay_tree(HWND window, ImDrawList *draw_list)
 {
   RECT rect = {};
@@ -1730,6 +1849,7 @@ void draw_window_caption_tree(HWND window, HWND skip)
 bool draw_popup_menu_items(HMENU menu)
 {
   int count = shandalar_win32_menu_item_count(menu);
+  const bool scrolling = touch_scroll();
   for (int i = 0; i < count; ++i) {
     UINT flags;
     UINT_PTR id;
@@ -1766,7 +1886,7 @@ bool draw_popup_menu_items(HMENU menu)
         }
         ImGui::EndMenu();
       }
-    } else if (ImGui::MenuItem(label, nullptr, checked, enabled)) {
+    } else if (ImGui::MenuItem(label, nullptr, checked, enabled) && !scrolling) {
       shandalar_win32_choose_menu_item(id);
       ImGui::PopID();
       return true;
@@ -1794,7 +1914,15 @@ void draw_popup_menu(void)
   }
 
   ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(12.0f, 10.0f));
+#ifdef __ANDROID__
+  ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(10.0f, 18.0f));
+  ImFont *font = cached_font(kMenuFont, kMenuFontSize);
+#else
   ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8.0f, 8.0f));
+  ImFont *font = nullptr;
+#endif
+  if (font)
+    ImGui::PushFont(font);
   if (ImGui::BeginPopup("##win32-popup")) {
     if (draw_popup_menu_items(menu)) {
       opened_menu = nullptr;
@@ -1805,13 +1933,19 @@ void draw_popup_menu(void)
     shandalar_win32_dismiss_popup();
     opened_menu = nullptr;
   }
+  if (font)
+    ImGui::PopFont();
   ImGui::PopStyleVar(2);
 }
 
 void draw_territory_menu_button(HWND territory, int index,
                                 bool interaction_enabled)
 {
+  #ifdef __ANDROID__
+  const float size = 44.0f;
+#else
   const float size = 30.0f;
+#endif
   const float inset = 5.0f;
   const float corner = 4.0f;
   RECT rect = {};
@@ -1887,7 +2021,7 @@ void draw_territory_menu_button(HWND territory, int index,
   draw_list->AddConvexPolyFilled(plaque_points, 8, fill);
   draw_list->AddPolyline(plaque_points, 8, border, ImDrawFlags_Closed, 1.0f);
   if (g_shared_menu_sprite_width > 0 && g_shared_menu_sprite_height > 0) {
-    const float icon_size = 22.0f;
+    const float icon_size = size * 22.0f / 30.0f;
     const float icon_left = position.x + (size - icon_size) * 0.5f;
     const float icon_top = position.y + (size - icon_size) * 0.5f;
     for (int y = 0; y < g_shared_menu_sprite_height; ++y) {
@@ -1916,11 +2050,11 @@ void draw_territory_menu_button(HWND territory, int index,
     }
   } else {
     for (int line_index = 0; line_index < 3; ++line_index) {
-      const float y = position.y + 10.0f + line_index * 5.0f;
-      draw_list->AddLine(ImVec2(position.x + 9.0f, y + 1.0f),
-                         ImVec2(position.x + 21.0f, y + 1.0f), shadow, 2.0f);
-      draw_list->AddLine(ImVec2(position.x + 9.0f, y),
-                         ImVec2(position.x + 21.0f, y), glyph, 2.0f);
+      const float y = position.y + size * 0.5f + (line_index - 1) * size / 6.0f;
+      draw_list->AddLine(ImVec2(position.x + size * 0.3f, y + 1.0f),
+                         ImVec2(position.x + size * 0.7f, y + 1.0f), shadow, 2.0f);
+      draw_list->AddLine(ImVec2(position.x + size * 0.3f, y),
+                         ImVec2(position.x + size * 0.7f, y), glyph, 2.0f);
     }
   }
 }
@@ -1946,6 +2080,7 @@ void draw_controls(void)
   if (window) window = GetWindow(window, GW_HWNDLAST);
   for (; window; window = GetWindow(window, GW_HWNDPREV))
     draw_control_tree(window, modal);
+  draw_control_popups_of_hidden_owners(desktop, modal);
   if (modal) {
     draw_window_overlay_tree(modal, ImGui::GetWindowDrawList());
     draw_control_tree(modal, nullptr);
@@ -2018,6 +2153,9 @@ extern "C" int shandalar_win32_imgui_init(SDL_Window *window, SDL_Renderer *rend
 #ifdef __ANDROID__
   g_backend_set_ime_data = ImGui::GetPlatformIO().Platform_SetImeDataFn;
   ImGui::GetPlatformIO().Platform_SetImeDataFn = set_ime_data;
+#endif
+#ifdef __ANDROID__
+  cached_font(kMenuFont, kMenuFontSize); /* ready before the first menu opens */
 #endif
   return 1;
 }

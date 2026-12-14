@@ -37,6 +37,24 @@ void shandalar_win32_sdl_compositor_forget_window(HWND window);
 int shandalar_win32_is_builtin_control(HWND window);
 void shandalar_win32_sdl_compositor_shutdown(void);
 
+/* ---- Fingers (Android) ---- Points are on the virtual screen. */
+
+typedef enum TouchDragKind {
+  TOUCH_DRAG_BUTTON, /* drags like the left button */
+  TOUCH_DRAG_SCROLL, /* scrolls; follow with scroll_by */
+  TOUCH_DRAG_HOVER   /* only moves the pointer, e.g. to look through a hand */
+} TouchDragKind;
+
+/* What a finger that went down at (x, y) and has since moved by (dx, dy) does. */
+TouchDragKind shandalar_win32_touch_drag_kind(float x, float y, float dx, float dy);
+/* Scrolls the window the last TOUCH_DRAG_SCROLL was for. 0 at its end. */
+int shandalar_win32_touch_scroll_by(float dx, float dy);
+/* Moves a tap that just missed a small control onto it. */
+void shandalar_win32_touch_snap(float *x, float *y);
+
+/* Asks a window how many pixels one step of its scroll bar is. */
+#define WM_SHANDALAR_QUERY_SCROLL_STEP 0x8444
+
 #ifdef __cplusplus
 }
 #endif

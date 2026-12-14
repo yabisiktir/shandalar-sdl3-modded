@@ -447,6 +447,9 @@ static void debug_inject_input(void)
 static BOOL pump_facemaker_ui(BOOL wait)
 {
   SDL_Event event;
+#ifdef __ANDROID__
+  shandalar_android_set_adventure_input(false);
+#endif
   debug_inject_input();
   while (SDL_PollEvent(&event))
   {
@@ -477,6 +480,9 @@ static BOOL pump_facemaker_ui(BOOL wait)
 static BOOL pump_deckbuilder_ui(BOOL wait)
 {
   SDL_Event event;
+#ifdef __ANDROID__
+  shandalar_android_set_adventure_input(false);
+#endif
   debug_inject_input();
   while (SDL_PollEvent(&event))
   {
@@ -509,6 +515,9 @@ static BOOL pump_deckbuilder_ui(BOOL wait)
 static BOOL pump_duel_ui(BOOL wait)
 {
   SDL_Event event;
+#ifdef __ANDROID__
+  shandalar_android_set_adventure_input(false);
+#endif
   debug_inject_input();
   while (SDL_PollEvent(&event))
   {
@@ -525,6 +534,9 @@ static BOOL pump_duel_ui(BOOL wait)
   SDL_RenderClear(g_renderer);
   shandalar_win32_imgui_begin_frame();
   shandalar_win32_imgui_present(g_renderer);
+#ifdef __ANDROID__
+  shandalar_deck_imgui_menu_button(); /* the deck builder's right-click menu */
+#endif
   shandalar_win32_imgui_render(g_renderer);
   debug_capture_frame();
   SDL_RenderPresent(g_renderer);
@@ -728,6 +740,9 @@ static void hand_over_typed_key(void)
 void shandalar_host_pump(void)
 {
   SDL_Event event;
+#ifdef __ANDROID__
+  shandalar_android_set_adventure_input(true);
+#endif
   debug_inject_input();
   float x;
   float y;

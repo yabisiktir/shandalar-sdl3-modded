@@ -783,6 +783,12 @@ void shandalar_win32_set_system_drag_endpoint(int x, int y);
 void shandalar_win32_clear_system_drag_endpoint(void);
 void shandalar_win32_set_system_drag_origin(int x, int y, int dead_zone);
 void shandalar_win32_set_cursor_position(int x, int y);
+/* Hosts tell when the left button goes down and up, wherever the pointer is:
+ * a window being moved stops following it then, even if another window, or
+ * none, gets the button-up. */
+void shandalar_win32_set_left_button(int down);
+/* Whether the message still waits to be handled. Any window if NULL. */
+int shandalar_win32_message_queued(HWND window, UINT message);
 void shandalar_win32_runtime_tick(void);
 void shandalar_win32_runtime_reset(void);
 void shandalar_win32_mm_timers_tick(void);

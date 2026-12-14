@@ -184,10 +184,18 @@ int GetSystemMetrics(int index)
   switch (index) {
   case SM_CXSCREEN: return desktop.right;
   case SM_CYSCREEN: return desktop.bottom;
+#ifdef __ANDROID__ /* wide enough for a finger */
+  case SM_CXVSCROLL: return 28;
+#else
   case SM_CXVSCROLL: return 17;
+#endif
   case SM_CXBORDER: return 1;
   case SM_CYCAPTION: return 19;
+#ifdef __ANDROID__
+  case SM_CYHSCROLL: return 28;
+#else
   case SM_CYHSCROLL: return 17;
+#endif
   case SM_CXSIZE: return 18;
   default: return 0;
   }

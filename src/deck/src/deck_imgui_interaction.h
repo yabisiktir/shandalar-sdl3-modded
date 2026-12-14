@@ -6,6 +6,8 @@ extern "C" {
 #endif
 
 void shandalar_deck_imgui_interaction_present(void);
+/* Only the deck surface's menu button, where the host handles the rest. */
+void shandalar_deck_imgui_menu_button(void);
 void shandalar_deck_imgui_interaction_shutdown(void);
 void shandalar_deck_imgui_set_menu_sprite(const void *encoded_sprite,
                                            const unsigned char *palette_bgra);

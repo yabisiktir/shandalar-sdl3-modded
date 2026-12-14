@@ -75,6 +75,8 @@ static int g_has_system_drag_endpoint;
 static POINT g_system_drag_origin;
 static int g_system_drag_dead_zone;
 static int g_has_system_drag_origin;
+static int g_left_button_down;
+static int g_move_loops;
 
 static char *copy_string(const char *text)
 {
@@ -523,7 +525,7 @@ LRESULT DefWindowProcA(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
                                          g_system_drag_endpoint.y);
       g_has_system_drag_endpoint = 0;
     } else if ((wparam & 0xfff0) == SC_MOVE) {
-      MSG drag_message;
+      MSG drag_message = {0};
       POINT drag_origin;
       POINT cursor;
       RECT window_rect;
@@ -545,7 +547,9 @@ LRESULT DefWindowProcA(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
       width = window_rect.right - window_rect.left;
       height = window_rect.bottom - window_rect.top;
       SetCapture(window);
-      while (GetMessageA(&drag_message, NULL, 0, 0)) {
+      ++g_move_loops;
+      while ((g_left_button_down || shandalar_win32_message_queued(NULL, WM_LBUTTONUP)) &&
+             GetMessageA(&drag_message, NULL, 0, 0)) {
         if (drag_message.message == WM_MOUSEMOVE) {
           POINT destination;
           GetCursorPos(&cursor);
@@ -557,6 +561,13 @@ LRESULT DefWindowProcA(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
           destination.x = window_rect.left + cursor.x - drag_origin.x;
           destination.y = window_rect.top + cursor.y - drag_origin.y;
           parent = GetParent(window);
+#ifdef __ANDROID__
+          /* A finger could not get back a window that left the screen. */
+          if ((window->style & WS_CHILD) == 0) {
+            destination.x = max(0, min(destination.x, GetSystemMetrics(SM_CXSCREEN) - width));
+            destination.y = max(0, min(destination.y, GetSystemMetrics(SM_CYSCREEN) - height));
+          }
+#endif
           if (parent)
             ScreenToClient(parent, &destination);
           MoveWindow(window, destination.x, destination.y, width, height, TRUE);
@@ -566,6 +577,7 @@ LRESULT DefWindowProcA(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
         TranslateMessage(&drag_message);
         DispatchMessageA(&drag_message);
       }
+      --g_move_loops;
       if (drag_message.message == WM_QUIT)
         PostQuitMessage((int)drag_message.wParam);
       ReleaseCapture();
@@ -618,6 +630,25 @@ void PostQuitMessage(int exit_code)
 {
   g_quit_posted = 1;
   g_quit_code = exit_code;
+}
+
+int shandalar_win32_message_queued(HWND window, UINT message)
+{
+  size_t i;
+  for (i = 0; i < g_queue_count; ++i) {
+    const MSG *queued = &g_queue[(g_queue_head + i) % MESSAGE_QUEUE_CAPACITY];
+    if (queued->message == message && (!window || queued->hwnd == window))
+      return 1;
+  }
+  return 0;
+}
+
+void shandalar_win32_set_left_button(int down)
+{
+  const int released = g_left_button_down && !down;
+  g_left_button_down = down != 0;
+  if (released && g_move_loops > 0)
+    PostMessageA(NULL, WM_NULL, 0, 0); /* let it look */
 }
 
 static int message_matches(const MSG *message, HWND window, UINT min_message, UINT max_message)
@@ -940,13 +971,16 @@ int GetDlgCtrlID(HWND window) { return valid_window(window) ? window->control_id
 
 int GetClassNameA(HWND window, LPSTR class_name, int max_count)
 {
+  const char *name;
   size_t length;
   if (!valid_window(window) || !class_name || max_count <= 0)
     return 0;
-  length = strlen(window->window_class->name);
+  /* The desktop is not created from a class here; Windows calls its class this. */
+  name = window->window_class ? window->window_class->name : "#32769";
+  length = strlen(name);
   if (length >= (size_t)max_count)
     length = (size_t)max_count - 1;
-  memcpy(class_name, window->window_class->name, length);
+  memcpy(class_name, name, length);
   class_name[length] = '\0';
   return (int)length;
 }
@@ -1511,6 +1545,7 @@ void shandalar_win32_reset(void)
   g_pump_depth = 0;
   g_has_system_drag_endpoint = 0;
   g_has_system_drag_origin = 0;
+  g_left_button_down = 0;
   shandalar_controls_reset();
   shandalar_win32_runtime_reset();
   shandalar_win32_mm_timers_reset();
