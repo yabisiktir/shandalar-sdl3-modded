@@ -1127,6 +1127,16 @@ static void shell_release_draw_resources(shell_draw_resources_t *resources)
 }
 
 // FUNCTION: MAGIC 0x00556e79
+/* The round button; for a finger its name, which is part of the picture, too. */
+static BOOL shell_point_in_page_button(int page, POINT point)
+{
+  RECT rect = SHELL_PAGE(page)->page_rect;
+#ifdef __ANDROID__
+  rect.right += (rect.right - rect.left) * 2;
+#endif
+  return SHELL_POINT_IN_RECT(&rect, point);
+}
+
 static void shell_play_page_sound(int page)
 {
   int sound_id;
@@ -1956,7 +1966,7 @@ LRESULT CALLBACK magic_shell_window_proc(HWND hwnd, UINT msg, WPARAM wparam, LPA
     ReleaseDC(hwnd, s.hover_dc);
     s.hovered_page = -1;
     for (s.hover_loop = 0; s.hover_loop < g_startup_dialog_group_count; ++s.hover_loop)
-      if (SHELL_POINT_IN_RECT(&SHELL_PAGE(s.hover_loop)->page_rect, s.hover_point))
+      if (shell_point_in_page_button(s.hover_loop, s.hover_point))
         s.hovered_page = s.hover_loop;
     if (s.hovered_page == g_startup_dialog_group)
       s.hovered_page = -1;
@@ -1997,7 +2007,7 @@ LRESULT CALLBACK magic_shell_window_proc(HWND hwnd, UINT msg, WPARAM wparam, LPA
     ReleaseDC(hwnd, s.down_dc);
     s.down_page = -1;
     for (s.down_loop = 0; s.down_loop < g_startup_dialog_group_count; ++s.down_loop)
-      if (SHELL_POINT_IN_RECT(&SHELL_PAGE(s.down_loop)->page_rect, s.down_point))
+      if (shell_point_in_page_button(s.down_loop, s.down_point))
         s.down_page = s.down_loop;
     if (s.down_page != -1)
     {

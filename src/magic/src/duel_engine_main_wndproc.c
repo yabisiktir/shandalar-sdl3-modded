@@ -273,6 +273,13 @@ int g_duel_window_userdata_snapshot_offset = 0xc;
 // GLOBAL: SHANDALAR 0x0094d638
 int g_duel_selected_card_window;
 
+/* The prompt with the Done button. */
+#ifdef __ANDROID__
+#define PROMPT_HEIGHT_PERCENT 14
+#else
+#define PROMPT_HEIGHT_PERCENT 9
+#endif
+
 // GLOBAL: MAGIC 0x00789710
 // GLOBAL: SHANDALAR 0x007a04a0
 int g_phase_display_refresh_requested;
@@ -1032,7 +1039,7 @@ void layout_duel_child_windows(HWND hwnd, int layout)
     bottom_half_y = rect.bottom - bottom_battlefield_height;
     right_column_y = rect.top;
     right_column_width = player_battlefield_width;
-    chat_height = (bottom_battlefield_height * 9) / 100;
+    chat_height = (bottom_battlefield_height * PROMPT_HEIGHT_PERCENT) / 100;
     right_column_x = prompt_x;
     chat_y = bottom_half_y - chat_height / 2;
     center_column_width = player_battlefield_width;
@@ -1142,7 +1149,7 @@ void layout_duel_child_windows(HWND hwnd, int layout)
     prompt_x = right_battlefield_x;
     player_battlefield_width = (client_width - left_phasebar_width) - divider_width;
     right_column_width = player_battlefield_width;
-    chat_height = (bottom_battlefield_height * 9) / 100;
+    chat_height = (bottom_battlefield_height * PROMPT_HEIGHT_PERCENT) / 100;
     right_column_x = prompt_x;
     chat_y = bottom_half_y - chat_height / 2;
     center_column_width = player_battlefield_width;

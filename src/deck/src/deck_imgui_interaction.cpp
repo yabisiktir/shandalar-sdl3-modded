@@ -32,7 +32,7 @@ int g_deck_menu_sprite_height;
 void draw_deck_menu_sprite(ImDrawList *draw_list, const ImVec2 &position,
                            float button_size)
 {
-  const float icon_size = 22.0f;
+  const float icon_size = button_size * 22.0f / 30.0f;
   const float icon_left = position.x + (button_size - icon_size) * 0.5f;
   const float icon_top = position.y + (button_size - icon_size) * 0.5f;
   int y;
@@ -73,7 +73,11 @@ void draw_deck_surface_menu_button()
       ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
       ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav |
       ImGuiWindowFlags_NoBringToFrontOnFocus;
+#ifdef __ANDROID__
+  const float size = 44.0f;
+#else
   const float size = 30.0f;
+#endif
   const float inset = 5.0f;
   const float corner = 4.0f;
   RECT rect = {};
@@ -159,11 +163,11 @@ void draw_deck_surface_menu_button()
     draw_deck_menu_sprite(draw_list, position, size);
   } else {
     for (line_index = 0; line_index < 3; ++line_index) {
-      const float y = position.y + 10.0f + line_index * 5.0f;
-      draw_list->AddLine(ImVec2(position.x + 9.0f, y + 1.0f),
-                         ImVec2(position.x + 21.0f, y + 1.0f), shadow, 2.0f);
-      draw_list->AddLine(ImVec2(position.x + 9.0f, y),
-                         ImVec2(position.x + 21.0f, y), glyph, 2.0f);
+      const float y = position.y + size * 0.5f + (line_index - 1) * size / 6.0f;
+      draw_list->AddLine(ImVec2(position.x + size * 0.3f, y + 1.0f),
+                         ImVec2(position.x + size * 0.7f, y + 1.0f), shadow, 2.0f);
+      draw_list->AddLine(ImVec2(position.x + size * 0.3f, y),
+                         ImVec2(position.x + size * 0.7f, y), glyph, 2.0f);
     }
   }
 
@@ -347,6 +351,7 @@ void forward_mouse(void)
     return;
   shandalar_win32_set_cursor_position(static_cast<int>(mouse.x),
                                       static_cast<int>(mouse.y));
+  shandalar_win32_set_left_button(io.MouseDown[ImGuiMouseButton_Left]);
   if (g_deck_menu_button_left_down) {
     if (ImGui::IsMouseReleased(ImGuiMouseButton_Left))
       g_deck_menu_button_left_down = false;
@@ -488,6 +493,18 @@ extern "C" void shandalar_deck_imgui_set_menu_sprite(
   }
   g_deck_menu_sprite_width = sprite->width;
   g_deck_menu_sprite_height = sprite->height;
+}
+
+extern "C" void shandalar_deck_imgui_menu_button(void)
+{
+  char class_name[64] = {};
+  if (!ImGui::GetCurrentContext() || !global_decksurface_hwnd ||
+      !IsWindow(global_decksurface_hwnd) || !IsWindowVisible(global_decksurface_hwnd) ||
+      shandalar_win32_active_dialog())
+    return;
+  GetClassNameA(global_decksurface_hwnd, class_name, sizeof(class_name));
+  if (is_deck_class_name(class_name, "DeckSurfaceClass"))
+    draw_deck_surface_menu_button();
 }
 
 extern "C" void shandalar_deck_imgui_interaction_present(void)
