@@ -3657,9 +3657,15 @@ void duel_rules_initialize_headless(void) {
 /* SDL host helper retained during the 2022 migration. */
 void duel_rules_snapshot_restore(const void *source) {
   const unsigned char *p=source;
+  /* SETTING_ABILITY_ICON_FILE holds a string pointer. One from a save game
+   * belongs to the process that wrote it: keep this process's own. */
+  intptr_t ability_icon_file;
+  read_settings();
+  ability_icon_file = settings[SETTING_ABILITY_ICON_FILE];
 #define FIELD(v) memcpy(&v,p,sizeof(v)); p+=sizeof(v);
   DUEL_RULE_STATE(FIELD)
 #undef FIELD
+  settings[SETTING_ABILITY_ICON_FILE] = ability_icon_file;
 }
 
 /* SDL host helper retained during the 2022 migration. */

@@ -26,6 +26,10 @@ void shandalar_win32_imgui_unregister_territory_menu(HWND territory);
  * boxes, up-down) as classic Windows controls, colored through the parent's
  * WM_CTLCOLOR* replies, instead of ImGui widgets. Off by default. */
 void shandalar_win32_imgui_set_classic_controls(int enabled);
+/* Nonzero while a combo box's drop-down list was open in the last frame:
+ * Enter then closes the list rather than pressing the dialog's default
+ * button. */
+int shandalar_win32_imgui_combo_list_open(void);
 
 #ifdef __cplusplus
 }

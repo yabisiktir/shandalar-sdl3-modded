@@ -218,7 +218,14 @@ draw_standard_counters(HDC hdc, const RECT* rect, int player, int card)
   int counter_type_4;
   int counter_type_5;
 
+#ifdef SHANDALAR_SDL_WIN32_COMPAT
+  /* This build's rules engine is ManalinkEh's, which keeps the counter types
+   * in targets[18] (see manalinkeh/functions/counters.c), also under the
+   * Shandalar host. The fields below belong to the original Shandalar.exe. */
+  if (0)
+#else
   if (parent == PARENT_SHANDALAR)
+#endif
 	{
 	  counter_type_2 = instance->unk52;
 	  counter_type_3 = instance->unk53;

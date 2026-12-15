@@ -737,10 +737,16 @@ LRESULT DispatchMessageA(const MSG *message)
   return message ? SendMessageA(message->hwnd, message->message, message->wParam, message->lParam) : 0;
 }
 
+/* Typed characters come from SDL's text input as WM_CHAR. Enter and Esc
+ * are not text there, so make their WM_CHAR here as Windows does: the duel
+ * answers its prompts (Done, OK, Cancel) on WM_CHAR. */
 BOOL TranslateMessage(const MSG *message)
 {
-  (void)message;
-  return FALSE;
+  if (!message || message->message != WM_KEYDOWN)
+    return FALSE;
+  if (message->wParam != VK_RETURN && message->wParam != VK_ESCAPE)
+    return FALSE;
+  return PostMessageA(message->hwnd, WM_CHAR, message->wParam, message->lParam);
 }
 
 static LONG extra_get(HWND window, int index, size_t size)
@@ -1031,6 +1037,10 @@ BOOL AdjustWindowRect(RECT *rect, DWORD style, BOOL menu)
     rect->top -= GetSystemMetrics(SM_CYCAPTION) + CUSTOM_NONCLIENT_FRAME;
     rect->right += CUSTOM_NONCLIENT_FRAME;
     rect->bottom += CUSTOM_NONCLIENT_FRAME;
+  } else if ((style & WS_CAPTION) == WS_CAPTION) {
+    /* A captioned window with a system menu gets its title bar drawn by the
+     * host, and WM_NCCALCSIZE takes only that bar from its client area. */
+    rect->top -= GetSystemMetrics(SM_CYCAPTION);
   } else if (style & WS_BORDER) {
     rect->left -= GetSystemMetrics(SM_CXBORDER);
     rect->top -= GetSystemMetrics(SM_CXBORDER);

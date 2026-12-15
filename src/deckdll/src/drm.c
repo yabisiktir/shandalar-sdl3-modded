@@ -1,5 +1,6 @@
 #include "defs.h"
 #include "drm.h"
+#include "card_db.h"
 #include "platform/gdi_compat.h"
 #include "mystdbool.h"
 
@@ -346,12 +347,23 @@ int InitLicenseSecretsFromRegistry(void)
 
 unsigned int HasExpansion(unsigned char expansion_mask);
 
+int g_drm_database_cards_available = 0;
+int (*g_drm_card_has_rules)(int csvid) = NULL;
+
 // FUNCTION: DECKDLL 0x1002709f
 // FUNCTION: MAGIC 0x00497811
 // FUNCTION: SHANDALAR 0x004682a0
 int IsCardAvailable(csvid_t csvid, int expansion)
 {
   int result;
+
+  /* The bitmaps below only list the cards the original game coded. Manalink
+   * codes many more, at any ID: those are available when the card database
+   * says so (counted once, as expansion 0). */
+  if (g_drm_database_cards_available && expansion == 0 &&
+      (CardDatabaseCardWasCoded((int)csvid) ||
+       (g_drm_card_has_rules && g_drm_card_has_rules((int)csvid))))
+    return 1;
 
   result = 1;
   if (expansion == 1)
