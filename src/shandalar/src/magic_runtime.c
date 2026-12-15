@@ -10,6 +10,7 @@
 #include "cardartlib-modded/printing_art.h"
 #include "card_pool.h"
 #include "deckdll/src/deckdll.h"
+#include "deckdll/src/drm.h"
 #include "drawcardlib/Drawcardlib.h"
 #include "drawcardlib/src/pic.h"
 #include "facemaker/src/facemaker_types.h"
@@ -159,6 +160,10 @@ void DrawTextAt(FacemakerWindowBounds *window, int color, int x, int y, char *fo
 
 int is_card_available_in_installed_expansion(unsigned int card_id)
 {
+  /* Magic Duel accepts every card Manalink codes, not only the original
+   * game's (this also lets saved duels with newer cards load). */
+  if (g_drm_database_cards_available && IsCardAvailable((csvid_t)card_id, 0))
+    return 1;
   if (HasExpansion(1) != 0 && is_card_available_in_expansion(card_id, 0) != 0)
     return 1;
   if (HasExpansion(2) != 0 && is_card_available_in_expansion(card_id, 1) != 0)

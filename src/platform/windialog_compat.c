@@ -146,13 +146,20 @@ static BOOL handle_dialog_key(HWND dialog, const MSG *message)
   if (message->message != WM_KEYDOWN)
     return FALSE;
   focus = GetFocus();
+  /* A control that asks for every key (DLGC_WANTALLKEYS), such as the duel's
+   * choice list, gets Enter and Tab itself, as with IsDialogMessage. */
+  if (focus && (message->wParam == VK_RETURN || message->wParam == VK_TAB) &&
+      (SendMessageA(focus, WM_GETDLGCODE, message->wParam, (LPARAM)message) & 0x0004) != 0)
+    return FALSE;
   if (message->wParam == VK_RETURN) {
     int id = focus ? GetDlgCtrlID(focus) : IDOK;
     char class_name[32];
     if (!GetDlgItem(dialog, id))
       id = IDOK;
     else if (focus && GetClassNameA(focus, class_name, sizeof(class_name)) &&
-             SDL_strcasecmp(class_name, "EDIT") == 0) {
+             (SDL_strcasecmp(class_name, "EDIT") == 0 ||
+              SDL_strcasecmp(class_name, "LISTBOX") == 0 ||
+              SDL_strcasecmp(class_name, "COMBOBOX") == 0)) {
       id = default_button_id(dialog);
       focus = GetDlgItem(dialog, id);
     }

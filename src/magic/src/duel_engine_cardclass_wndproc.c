@@ -49,6 +49,14 @@ int draw_masked_bitmap_left_half_to_rect(HDC dc, RECT *rect, HANDLE bitmap);
 BOOL DrawMaskedBitmapToRect(HDC dc, RECT *rect, HANDLE bitmap, int width, int height,
                             int src_x, int src_y, int mask_x, int mask_y);
 void draw_special_effect_small_card(HDC dc, RECT *rect, card_id_t card_id, unsigned int player, int card);
+/* ManalinkEh's replacements (Manalink's Magic.exe jumps to them). */
+void manalinkeh_draw_smallcard_normal(HDC hdc, RECT *rect, int player, int card, int unused_a5,
+                                      int unused_a6, int unused_a7, int force_to_activation,
+                                      int force_to_upkeep);
+void manalinkeh_draw_smallcard_activation_card(HDC hdc, RECT *rect, int csvid, int player, int card,
+                                               int parent_player, int parent_card);
+void manalinkeh_draw_smallcard_special_effect_card(HDC hdc, RECT *rect, int csvid, int player,
+                                                   int card);
 void draw_activation_small_card(HDC dc, RECT *rect, card_id_t card_id, int player, int card, int attached_player, int attached_card);
 void draw_cardclass_small_card(HDC dc, RECT *rect, unsigned int player, int card, int ui_flags,
                                unsigned int target_ui_flags, int parent_card, int activation, int upkeep);
@@ -1977,6 +1985,11 @@ int get_card_special_counter_icon(card_id_t card_id);
 void draw_special_effect_small_card(HDC dc, RECT *rect, card_id_t card_id, unsigned int player, int card)
 {
   unsigned int display_flags;
+  if (g_duel_manalink_card_drawing)
+  {
+    manalinkeh_draw_smallcard_special_effect_card(dc, rect, (int)card_id, (int)player, card);
+    return;
+  }
   unsigned int ability_flags;
   card_id_t transformed_card_id;
   char temporary_name[52];
@@ -2125,6 +2138,12 @@ void draw_activation_small_card(HDC dc, RECT *rect, card_id_t card_id, int playe
                                 int attached_player, int attached_card)
 {
   int displayed_player_and_card[2];
+  if (g_duel_manalink_card_drawing)
+  {
+    manalinkeh_draw_smallcard_activation_card(dc, rect, (int)card_id, player, card,
+                                              attached_player, attached_card);
+    return;
+  }
   unsigned int display_info;
   int i;
   card_ptr_t card_data;
@@ -2195,6 +2214,12 @@ void draw_cardclass_small_card(HDC dc, RECT *rect, unsigned int player, int card
                                unsigned int target_ui_flags, int parent_card, int activation, int upkeep)
 {
   unsigned int counter_loyalty;
+  if (g_duel_manalink_card_drawing)
+  {
+    manalinkeh_draw_smallcard_normal(dc, rect, (int)player, card, ui_flags, (int)target_ui_flags,
+                                     parent_card, activation, upkeep);
+    return;
+  }
   unsigned int counter_p1p1;
   unsigned int counter_charge;
   unsigned int counter_m1m1;
@@ -3790,6 +3815,10 @@ LRESULT CALLBACK wndproc_MAGICGAME_CardClass(HWND hwnd, UINT msg, WPARAM wparam,
                                       get_displayed_card_title_flags(player, card),
                                       paint_target_ui_flags,
                                       paint_parent_card, 0, 0);
+            /* ManalinkEh's routine draws these itself, tapped turn included;
+             * doing them again would turn a tapped card upside down. */
+            if (g_duel_manalink_card_drawing == 0)
+            {
             draw_target_canttarget(g_shared_offscreen_dc, &paint_rect,
                                    is_displayed_card_targetted(player, card),
                                    is_displayed_card_untargetable(player, card));
@@ -3810,6 +3839,7 @@ LRESULT CALLBACK wndproc_MAGICGAME_CardClass(HWND hwnd, UINT msg, WPARAM wparam,
             {
               rotate_dib_rect_clockwise(&g_duel_backbuffer_bmi, g_shared_offscreen_bits,
                                         &paint_rect);
+            }
             }
             BitBlt(paint_dc, 0, 0, paint_rect.right,
                    paint_rect.bottom,

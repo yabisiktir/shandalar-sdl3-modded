@@ -272,12 +272,18 @@ static void forward_facemaker_keyboard_event(const SDL_Event *event)
   }
 }
 
-/* Enter in a one-line edit presses the dialog's default button. */
+/* Enter in a one-line edit, a list box or a closed combo box presses the
+ * dialog's default button. */
 static BOOL is_single_line_edit_return(HWND focus, const char *class_name, const SDL_Event *event)
 {
-  return event->type == SDL_EVENT_KEY_DOWN &&
-         (event->key.key == SDLK_RETURN || event->key.key == SDLK_KP_ENTER) &&
-         SDL_strcasecmp(class_name, "EDIT") == 0 &&
+  if (event->type != SDL_EVENT_KEY_DOWN ||
+      (event->key.key != SDLK_RETURN && event->key.key != SDLK_KP_ENTER))
+    return FALSE;
+  if (SDL_strcasecmp(class_name, "LISTBOX") == 0)
+    return TRUE;
+  if (SDL_strcasecmp(class_name, "COMBOBOX") == 0)
+    return !shandalar_win32_imgui_combo_list_open();
+  return SDL_strcasecmp(class_name, "EDIT") == 0 &&
          (GetWindowLongA(focus, GWL_STYLE) & ES_MULTILINE) == 0;
 }
 

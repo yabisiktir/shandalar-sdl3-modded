@@ -17,6 +17,7 @@
 #include "magic/src/duel_engine.h"
 #include "magic/src/shared_startup.h"
 #include "deckdll/src/magsnd.h"
+#include "deckdll/src/drm.h"
 #include "platform/winuser_imgui_bridge.h"
 
 extern char global_base_directory[0x105];
@@ -68,6 +69,19 @@ static void choose_screen_size(int *width, int *height)
   }
   *width = w & ~1;
   *height = h & ~1;
+}
+
+int manalinkeh_CardTypeFromID(int csvid);
+int card_dummy(int player, int card, event_t event);
+
+/* A card the engine has its own rules code for (not a placeholder). */
+static int shell_card_has_rules(int csvid)
+{
+  const int iid = csvid >= 0 ? manalinkeh_CardTypeFromID(csvid) : -1;
+  if (iid < 0 || iid >= g_card_count || global_cards_data[iid].id != csvid)
+    return 0;
+  return global_cards_data[iid].code_pointer != NULL &&
+         global_cards_data[iid].code_pointer != card_dummy;
 }
 
 static void init_duel_host(HINSTANCE instance)
@@ -136,6 +150,13 @@ int magic_shell_port_main(HINSTANCE instance, int show, int argc, char **argv)
   shandalar_win32_imgui_set_classic_controls(1);
   /* Manalink's debug menu: F12 in a duel, no expansion check. */
   g_duel_manalink_debug_menu = 1;
+  /* Manalink's Magic.exe draws cards in play with ManalinkEh: counters of
+   * every kind (charge, loyalty, ...) and its other card overlays. */
+  g_duel_manalink_card_drawing = 1;
+  /* Manalink's deck lists offer every deck whose cards are coded, not only
+   * decks made of the original game's first 1024 cards. */
+  g_drm_database_cards_available = 1;
+  g_drm_card_has_rules = shell_card_has_rules;
   result = magic_shell_WinMain(instance, NULL, command_line, show);
   shandalar_host_end_duel();
   return result;

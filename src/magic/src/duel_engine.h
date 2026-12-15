@@ -115,6 +115,10 @@ DUEL_ENGINE_EXTERN int g_duel_cheats_state;
  * sickness". */
 DUEL_ENGINE_EXTERN int g_duel_manalink_debug_menu;
 
+/* Set by Magic Duel: draw cards in play with ManalinkEh's routines, as
+ * Manalink's Magic.exe does (counters of every kind, Manalink's overlays). */
+DUEL_ENGINE_EXTERN int g_duel_manalink_card_drawing;
+
 // GLOBAL: MAGIC 0x007a7d20
 // GLOBAL: SHANDALAR 0x007beab0
 DUEL_ENGINE_EXTERN int g_duel_surface_reset_state;

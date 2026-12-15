@@ -53,6 +53,7 @@ std::vector<CachedFont> g_cached_fonts;
 std::vector<CachedFont> g_pending_fonts;
 HWND g_territory_menu_windows[2];
 HWND g_listbox_drag_candidate;
+bool g_combo_list_open; /* set while drawing a frame with an open drop-down */
 HWND g_listbox_drag_target;
 /* This cache is an adventure asset and survives duel ImGui contexts. */
 ImU32 g_shared_menu_sprite_pixels[64 * 64];
@@ -981,6 +982,70 @@ bool touch_scroll()
   return false;
 }
 
+/* Typing a letter in a list or combo box selects the next item that starts
+ * with it, wrapping around, as on Windows. -1 when nothing was typed. */
+int keyboard_list_letter_target(HWND window, int current, int count)
+{
+  const ImVector<ImWchar> &typed = ImGui::GetIO().InputQueueCharacters;
+  char class_name[32] = {};
+  GetClassNameA(window, class_name, sizeof(class_name));
+  const bool combo = SDL_strcasecmp(class_name, "COMBOBOX") == 0;
+  int found = -1;
+  for (int t = 0; t < typed.Size; ++t) {
+    const ImWchar ch = typed[t];
+    if (ch <= ' ' || ch >= 0x80)
+      continue;
+    const int start = found >= 0 ? found : current;
+    for (int step = 1; step <= count; ++step) {
+      const int i = ((start < 0 ? -1 : start) + step) % count;
+      char item[1024] = {};
+      SendMessageA(window, combo ? CB_GETLBTEXT : LB_GETTEXT, i, (LPARAM)item);
+      if (SDL_tolower((unsigned char)item[0]) == SDL_tolower(ch)) {
+        found = i;
+        break;
+      }
+    }
+  }
+  return found == current ? -1 : found;
+}
+
+/* The selection a key moves a list or combo box to, as on Windows: arrows,
+ * Page Up/Down (by `page` rows), Home and End. -1 when no key moves it. Only
+ * the control with the focus listens. */
+int keyboard_list_target(HWND window, int current, int count, int page)
+{
+  if (count <= 0 || GetFocus() != window)
+    return -1;
+  int next;
+  if (ImGui::IsKeyPressed(ImGuiKey_DownArrow))
+    next = current < 0 ? 0 : current + 1;
+  else if (ImGui::IsKeyPressed(ImGuiKey_UpArrow))
+    next = current < 0 ? 0 : current - 1;
+  else if (ImGui::IsKeyPressed(ImGuiKey_PageDown))
+    next = (current < 0 ? 0 : current) + SDL_max(1, page);
+  else if (ImGui::IsKeyPressed(ImGuiKey_PageUp))
+    next = (current < 0 ? 0 : current) - SDL_max(1, page);
+  else if (ImGui::IsKeyPressed(ImGuiKey_Home, false))
+    next = 0;
+  else if (ImGui::IsKeyPressed(ImGuiKey_End, false))
+    next = count - 1;
+  else
+    return keyboard_list_letter_target(window, current, count);
+  next = SDL_max(0, SDL_min(count - 1, next));
+  return next == current ? -1 : next;
+}
+
+/* Scrolls the current ImGui window so row `index` of `row_height` shows. */
+void scroll_row_into_view(int index, float row_height)
+{
+  const float top = index * row_height;
+  const float view = ImGui::GetWindowHeight();
+  if (top < ImGui::GetScrollY())
+    ImGui::SetScrollY(top);
+  else if (top + row_height > ImGui::GetScrollY() + view)
+    ImGui::SetScrollY(top + row_height - view);
+}
+
 #ifdef __ANDROID__
 /* Android's own list is easier on a finger than a drop-down, and searches. */
 void choose_combo_item(HWND window)
@@ -1117,6 +1182,15 @@ bool draw_classic_combo(HWND window, const RECT &rect, bool enabled)
 #endif
   }
   const int count = static_cast<int>(SendMessageA(window, CB_GETCOUNT, 0, 0));
+  /* With the list closed, the keys step through the items (the list itself
+   * handles them while it is open). */
+  if (enabled && !ImGui::IsPopupOpen("##classic-combo-list")) {
+    const int moved = keyboard_list_target(window, current, count, 8);
+    if (moved >= 0) {
+      SendMessageA(window, CB_SETCURSEL, moved, 0);
+      send_control_command(window, CBN_SELCHANGE);
+    }
+  }
   const float item_height = ImGui::GetTextLineHeight() + 2.0f;
   float list_height = static_cast<float>(rect.bottom - rect.top) - field_height;
   if (list_height < item_height * 8.0f) list_height = item_height * 8.0f;
@@ -1130,9 +1204,21 @@ bool draw_classic_combo(HWND window, const RECT &rect, bool enabled)
   ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, 1.0f);
   ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, 0.0f));
   if (ImGui::BeginPopup("##classic-combo-list", ImGuiWindowFlags_NoScrollbar)) {
+    g_combo_list_open = true;
     ImDrawList *list = ImGui::GetWindowDrawList();
     const bool appearing = ImGui::IsWindowAppearing();
     const bool scrolls = item_height * count + 2.0f > list_height;
+    int selected = current;
+    const int moved = keyboard_list_target(
+        window, current, count, static_cast<int>(list_height / item_height) - 1);
+    if (moved >= 0) {
+      selected = moved;
+      SendMessageA(window, CB_SETCURSEL, moved, 0);
+      send_control_command(window, CBN_SELCHANGE);
+    }
+    if (ImGui::IsKeyPressed(ImGuiKey_Enter, false) ||
+        ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false))
+      ImGui::CloseCurrentPopup();
     const float item_width = ImGui::GetContentRegionAvail().x - (scrolls ? kClassicScrollbar : 0.0f);
     for (int i = 0; i < count; ++i) {
       char item[1024] = {};
@@ -1140,7 +1226,9 @@ bool draw_classic_combo(HWND window, const RECT &rect, bool enabled)
       ImGui::PushID(i);
       const ImVec2 origin = ImGui::GetCursorScreenPos();
       const bool chosen = ImGui::InvisibleButton("##item", ImVec2(item_width, item_height));
-      const bool hot = ImGui::IsItemHovered() || (i == current && !ImGui::IsAnyItemHovered());
+      const bool hot = moved >= 0 ? i == selected
+                                  : ImGui::IsItemHovered() ||
+                                        (i == current && !ImGui::IsAnyItemHovered());
       if (hot)
         list->AddRectFilled(origin, ImVec2(origin.x + item_width, origin.y + item_height),
                             kClassicSelection);
@@ -1148,6 +1236,8 @@ bool draw_classic_combo(HWND window, const RECT &rect, bool enabled)
                     hot ? kClassicWhite : kClassicBlack, item);
       if (appearing && i == current)
         ImGui::SetScrollHereY(0.0f);
+      else if (moved >= 0 && i == selected)
+        scroll_row_into_view(i, item_height);
       if (chosen) {
         SendMessageA(window, CB_SETCURSEL, i, 0);
         send_control_command(window, CBN_SELCHANGE);
@@ -1191,6 +1281,16 @@ bool draw_classic_listbox(HWND window, const RECT &rect, LONG style, bool enable
     const bool scrolls = item_height * count > bottom - top - inset * 2.0f;
     const bool scrolling = touch_scroll();
     const float item_width = ImGui::GetContentRegionAvail().x - (scrolls ? kClassicScrollbar : 0.0f);
+    if (enabled && !multiple) {
+      const int moved = keyboard_list_target(
+          window, static_cast<int>(SendMessageA(window, LB_GETCURSEL, 0, 0)), count,
+          static_cast<int>((bottom - top - inset * 2.0f) / item_height) - 1);
+      if (moved >= 0) {
+        SendMessageA(window, LB_SETCURSEL, moved, 0);
+        send_control_command(window, LBN_SELCHANGE);
+        scroll_row_into_view(moved, item_height);
+      }
+    }
     for (int i = 0; i < count; ++i) {
       char item[1024] = {};
       SendMessageA(window, LB_GETTEXT, i, (LPARAM)item);
@@ -1561,6 +1661,17 @@ void draw_builtin_control(HWND window)
 
       int count = static_cast<int>(SendMessageA(window, LB_GETCOUNT, 0, 0));
       bool multiple = (style & LBS_MULTIPLESEL) != 0;
+      if (!multiple) {
+        const float row = ImGui::GetTextLineHeightWithSpacing();
+        const int moved = keyboard_list_target(
+            window, static_cast<int>(SendMessageA(window, LB_GETCURSEL, 0, 0)), count,
+            static_cast<int>(height / row) - 1);
+        if (moved >= 0) {
+          SendMessageA(window, LB_SETCURSEL, moved, 0);
+          send_control_command(window, LBN_SELCHANGE);
+          scroll_row_into_view(moved, row);
+        }
+      }
       ImGuiListClipper clipper;
       clipper.Begin(count);
       while (clipper.Step()) {
@@ -1587,6 +1698,15 @@ void draw_builtin_control(HWND window)
     }
   } else if (SDL_strcasecmp(class_name, "COMBOBOX") == 0) {
     int current = static_cast<int>(SendMessageA(window, CB_GETCURSEL, 0, 0));
+    {
+      const int moved = keyboard_list_target(
+          window, current, static_cast<int>(SendMessageA(window, CB_GETCOUNT, 0, 0)), 8);
+      if (moved >= 0) {
+        SendMessageA(window, CB_SETCURSEL, moved, 0);
+        send_control_command(window, CBN_SELCHANGE);
+        current = moved;
+      }
+    }
     char preview[1024] = {};
     if (current >= 0) SendMessageA(window, CB_GETLBTEXT, current, (LPARAM)preview);
     ImGui::SetNextItemWidth(width);
@@ -1599,6 +1719,7 @@ void draw_builtin_control(HWND window)
     }
 #else
     if (ImGui::BeginCombo("##combo", preview)) {
+      g_combo_list_open = true;
       int count = static_cast<int>(SendMessageA(window, CB_GETCOUNT, 0, 0));
       for (int i = 0; i < count; ++i) {
         text[0] = '\0';
@@ -2209,6 +2330,11 @@ extern "C" void shandalar_win32_imgui_set_classic_controls(int enabled)
   g_classic_controls = enabled != 0;
 }
 
+extern "C" int shandalar_win32_imgui_combo_list_open(void)
+{
+  return g_combo_list_open ? 1 : 0;
+}
+
 extern "C" void shandalar_win32_imgui_begin_frame(void)
 {
   shandalar_win32_imgui_begin_logical_frame(0, 0);
@@ -2221,6 +2347,7 @@ extern "C" void shandalar_win32_imgui_begin_logical_frame(int width, int height)
   float logical_x;
   float logical_y;
   if (!ImGui::GetCurrentContext()) return;
+  g_combo_list_open = false;
   load_pending_fonts();
   ImGui_ImplSDLRenderer3_NewFrame();
   ImGui_ImplSDL3_NewFrame();
