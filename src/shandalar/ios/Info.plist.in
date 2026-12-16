@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleDevelopmentRegion</key>
+    <string>en</string>
+    <key>CFBundleDisplayName</key>
+    <string>Magic Duel</string>
+    <key>CFBundleExecutable</key>
+    <string>$(EXECUTABLE_NAME)</string>
+    <key>CFBundleIdentifier</key>
+    <string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
+    <key>CFBundleName</key>
+    <string>Magic Duel</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>@SHANDALAR_IOS_SHORT_VERSION@</string>
+    <key>CFBundleVersion</key>
+    <string>@SHANDALAR_IOS_BUILD@</string>
+    <key>ShandalarVersion</key>
+    <string>@SHANDALAR_IOS_VERSION@</string>
+    <!-- Where problem reports go: src/android/REPORTS.md. -->
+    <key>ShandalarReportRepository</key>
+    <string>@SHANDALAR_REPORT_REPO@</string>
+    <key>ShandalarReportClientID</key>
+    <string>@SHANDALAR_REPORT_CLIENT_ID@</string>
+    <key>ShandalarReportTestServer</key>
+    <string>@SHANDALAR_REPORT_TEST_SERVER@</string>
+@SHANDALAR_IOS_LOCAL_NETWORK@    <key>LSRequiresIPhoneOS</key>
+    <true/>
+    <!-- The game data goes in the app's folder, from the Files app or Finder. -->
+    <key>UIFileSharingEnabled</key>
+    <true/>
+    <key>LSSupportsOpeningDocumentsInPlace</key>
+    <true/>
+    <key>UILaunchScreen</key>
+    <dict>
+        <key>UIColorName</key>
+        <string></string>
+    </dict>
+    <key>UIRequiresFullScreen</key>
+    <true/>
+    <key>UIStatusBarHidden</key>
+    <true/>
+    <key>UIViewControllerBasedStatusBarAppearance</key>
+    <false/>
+    <key>UISupportedInterfaceOrientations</key>
+    <array>
+        <string>UIInterfaceOrientationLandscapeLeft</string>
+        <string>UIInterfaceOrientationLandscapeRight</string>
+    </array>
+    <key>UISupportedInterfaceOrientations~ipad</key>
+    <array>
+        <string>UIInterfaceOrientationLandscapeLeft</string>
+        <string>UIInterfaceOrientationLandscapeRight</string>
+    </array>
+    <key>UIDeviceFamily</key>
+    <array>
+        <integer>1</integer>
+        <integer>2</integer>
+    </array>
+</dict>
+</plist>

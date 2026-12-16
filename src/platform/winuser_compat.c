@@ -561,7 +561,7 @@ LRESULT DefWindowProcA(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
           destination.x = window_rect.left + cursor.x - drag_origin.x;
           destination.y = window_rect.top + cursor.y - drag_origin.y;
           parent = GetParent(window);
-#ifdef __ANDROID__
+#ifdef SHANDALAR_MOBILE
           /* A finger could not get back a window that left the screen. */
           if ((window->style & WS_CHILD) == 0) {
             destination.x = max(0, min(destination.x, GetSystemMetrics(SM_CXSCREEN) - width));

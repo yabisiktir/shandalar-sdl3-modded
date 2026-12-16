@@ -6,6 +6,9 @@
  * shows them to the player and sends them. They hold no names, saves or other
  * personal data. */
 
+#include <stdbool.h>
+#include <stdint.h>
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -18,6 +21,11 @@ void shandalar_report_heartbeat(void);
 void shandalar_report_note(const char *text);
 /* The player chose "Report a problem". */
 void shandalar_report_by_player(void);
+
+/* When the game last looked for input, in ms of CLOCK_MONOTONIC; 0 before. */
+int64_t shandalar_report_last_frame(void);
+/* Writes what the game is doing now to "path"; from any thread. */
+bool shandalar_report_capture(const char *path);
 
 #ifdef __cplusplus
 }

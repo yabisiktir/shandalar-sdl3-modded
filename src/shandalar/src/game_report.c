@@ -1,11 +1,17 @@
-#ifdef __ANDROID__
-#include "android_report.h"
+#ifdef SHANDALAR_MOBILE
+#include "game_report.h"
+#include "big_stack.h"
 
 #include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
+#ifdef __ANDROID__
 #include <jni.h>
 #include <link.h>
+#else
+#include <mach-o/dyld.h>
+#include <mach-o/loader.h>
+#endif
 #include <pthread.h>
 #include <signal.h>
 #include <stdatomic.h>
@@ -15,9 +21,12 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/syscall.h>
 #include <time.h>
+#ifdef __APPLE__
+#include <sys/ucontext.h> /* the type only; <ucontext.h> is the old routines */
+#else
 #include <ucontext.h>
+#endif
 #include <unistd.h>
 
 #include <SDL3/SDL.h>
@@ -52,7 +61,8 @@ static char g_crash_path[512];
 static char g_crash_part[520];
 static char g_capture_path[512];
 static char g_version[80];
-static pid_t g_game_thread;
+static pthread_t g_game_thread;
+static atomic_bool g_have_game_thread;
 static uintptr_t g_stack_low;
 static uintptr_t g_stack_high;
 
@@ -65,6 +75,10 @@ static atomic_int g_state;
 static _Atomic int64_t g_last_frame;
 static atomic_int g_captured;
 static atomic_flag g_crashed = ATOMIC_FLAG_INIT;
+
+#ifndef __ANDROID__
+void shandalar_report_watch(void);
+#endif
 
 static int64_t now_ms(void)
 {
@@ -126,7 +140,14 @@ static void put_stack(int file, const ucontext_t *context)
 {
   uintptr_t frame = 0;
   put(file, "stack:\n");
-#if defined(__aarch64__)
+#if defined(__aarch64__) && defined(__APPLE__)
+  put_address(file, without_pac((uintptr_t)context->uc_mcontext->__ss.__pc));
+  put_address(file, without_pac((uintptr_t)context->uc_mcontext->__ss.__lr));
+  frame = (uintptr_t)context->uc_mcontext->__ss.__fp;
+#elif defined(__x86_64__) && defined(__APPLE__)
+  put_address(file, (uintptr_t)context->uc_mcontext->__ss.__rip);
+  frame = (uintptr_t)context->uc_mcontext->__ss.__rbp;
+#elif defined(__aarch64__)
   put_address(file, (uintptr_t)context->uc_mcontext.pc);
   put_address(file, without_pac((uintptr_t)context->uc_mcontext.regs[30]));
   frame = (uintptr_t)context->uc_mcontext.regs[29];
@@ -185,7 +206,8 @@ static void on_crash(int signal, siginfo_t *info, void *context)
         put_number(file, (uintptr_t)info->si_addr, 16);
         put(file, "\n");
       }
-      put_details(file, (const ucontext_t *)context, gettid() == g_game_thread);
+      put_details(file, (const ucontext_t *)context,
+                  atomic_load(&g_have_game_thread) && pthread_equal(pthread_self(), g_game_thread));
       close(file);
       rename(g_crash_part, g_crash_path);
     }
@@ -194,7 +216,7 @@ static void on_crash(int signal, siginfo_t *info, void *context)
    * from kill() or abort() does not come back by itself. */
   sigaction(signal, &g_previous[index], NULL);
   if (info->si_code <= 0)
-    syscall(SYS_tgkill, getpid(), gettid(), signal);
+    pthread_kill(pthread_self(), signal);
 }
 
 static void on_capture(int signal, siginfo_t *info, void *context)
@@ -216,6 +238,7 @@ static void on_capture(int signal, siginfo_t *info, void *context)
 
 /* ---- Preparing ------------------------------------------------------------ */
 
+#ifdef __ANDROID__
 static int remember_module(struct dl_phdr_info *info, size_t size, void *data)
 {
   (void)size;
@@ -231,21 +254,60 @@ static int remember_module(struct dl_phdr_info *info, size_t size, void *data)
   return 0;
 }
 
+static void remember_modules(void)
+{
+  dl_iterate_phdr(remember_module, NULL);
+}
+#else
+/* Offsets count from the image's start, its Mach-O header. */
+static void remember_modules(void)
+{
+  const uint32_t count = _dyld_image_count();
+  for (uint32_t image = 0; image < count && g_module_count < MAX_MODULES; ++image) {
+    const struct mach_header_64 *header = (const struct mach_header_64 *)_dyld_get_image_header(image);
+    const struct load_command *command;
+    if (!header || header->magic != MH_MAGIC_64)
+      continue;
+    command = (const struct load_command *)(header + 1);
+    for (uint32_t i = 0; i < header->ncmds; ++i) {
+      if (command->cmd == LC_SEGMENT_64 &&
+          strcmp(((const struct segment_command_64 *)command)->segname, "__TEXT") == 0) {
+        const struct segment_command_64 *text = (const struct segment_command_64 *)command;
+        Module *module = &g_modules[g_module_count++];
+        module->base = (uintptr_t)header;
+        module->start = (uintptr_t)header;
+        module->end = module->start + text->vmsize;
+        module->name = _dyld_get_image_name(image);
+        break;
+      }
+      command = (const struct load_command *)((const char *)command + command->cmdsize);
+    }
+  }
+}
+#endif
+
 void shandalar_report_install(void)
 {
   static char signal_stack[64 * 1024]; /* the game's own may be what ran out */
   const char *folder = SDL_getenv("SHANDALAR_REPORT_DIR");
   struct sigaction action;
   stack_t stack = {0};
+#ifdef __ANDROID__
   pthread_attr_t attributes;
+#endif
   if (!folder || !*folder)
     return;
   SDL_snprintf(g_crash_path, sizeof(g_crash_path), "%s/crash.txt", folder);
   SDL_snprintf(g_crash_part, sizeof(g_crash_part), "%s.part", g_crash_path);
   if (SDL_getenv("SHANDALAR_VERSION"))
     SDL_strlcpy(g_version, SDL_getenv("SHANDALAR_VERSION"), sizeof(g_version));
-  g_game_thread = gettid();
-  if (pthread_getattr_np(pthread_self(), &attributes) == 0) {
+  g_game_thread = pthread_self();
+  atomic_store(&g_have_game_thread, true);
+  if (shandalar_big_stack_bounds(&g_stack_low, &g_stack_high)) {
+    /* iOS: the game's own stack */
+  }
+#ifdef __ANDROID__
+  else if (pthread_getattr_np(pthread_self(), &attributes) == 0) {
     void *low = NULL;
     size_t size = 0;
     pthread_attr_getstack(&attributes, &low, &size);
@@ -253,7 +315,13 @@ void shandalar_report_install(void)
     g_stack_high = g_stack_low + size;
     pthread_attr_destroy(&attributes);
   }
-  dl_iterate_phdr(remember_module, NULL);
+#else
+  else {
+    g_stack_high = (uintptr_t)pthread_get_stackaddr_np(pthread_self());
+    g_stack_low = g_stack_high - pthread_get_stacksize_np(pthread_self());
+  }
+#endif
+  remember_modules();
   stack.ss_sp = signal_stack;
   stack.ss_size = sizeof(signal_stack);
   sigaltstack(&stack, NULL);
@@ -267,6 +335,9 @@ void shandalar_report_install(void)
   action.sa_sigaction = on_capture;
   sigaction(CAPTURE_SIGNAL, &action, NULL);
   atomic_store(&g_last_frame, now_ms());
+#ifndef __ANDROID__
+  shandalar_report_watch();
+#endif
 }
 
 void shandalar_report_note(const char *text)
@@ -334,6 +405,7 @@ void shandalar_report_heartbeat(void)
   }
 }
 
+#ifdef __ANDROID__
 void shandalar_report_by_player(void)
 {
   JNIEnv *env = (JNIEnv *)SDL_GetAndroidJNIEnv();
@@ -350,7 +422,11 @@ void shandalar_report_by_player(void)
   }
 }
 
+#endif
+
 /* ---- For GameActivity ----------------------------------------------------- */
+
+#ifdef __ANDROID__
 
 /* When the game last looked for input, in uptimeMillis(); 0 before it starts. */
 JNIEXPORT jlong JNICALL Java_dev_shandalar_GameActivity_nativeLastFrame(JNIEnv *env, jclass type)
@@ -366,15 +442,32 @@ JNIEXPORT jboolean JNICALL Java_dev_shandalar_GameActivity_nativeCapture(JNIEnv 
 {
   const char *text = (*env)->GetStringUTFChars(env, path, NULL);
   (void)type;
-  if (!text || g_game_thread == 0)
+  if (!text || !atomic_load(&g_have_game_thread))
     return JNI_FALSE;
   SDL_strlcpy(g_capture_path, text, sizeof(g_capture_path));
   (*env)->ReleaseStringUTFChars(env, path, text);
   atomic_store(&g_captured, 0);
-  if (syscall(SYS_tgkill, getpid(), g_game_thread, CAPTURE_SIGNAL) != 0)
-    return JNI_FALSE;
+  return shandalar_report_capture(g_capture_path) ? JNI_TRUE : JNI_FALSE;
+}
+#endif
+
+int64_t shandalar_report_last_frame(void)
+{
+  return atomic_load(&g_last_frame);
+}
+
+bool shandalar_report_capture(const char *path)
+{
+  if (!atomic_load(&g_have_game_thread))
+    return false;
+  if (path != g_capture_path)
+    SDL_strlcpy(g_capture_path, path, sizeof(g_capture_path));
+  atomic_store(&g_captured, 0);
+  if (pthread_kill(g_game_thread, CAPTURE_SIGNAL) != 0)
+    return false;
+  /* On the game's own thread the handler has run already. */
   for (int i = 0; i < 100 && !atomic_load(&g_captured); ++i)
     usleep(5000);
-  return atomic_load(&g_captured) ? JNI_TRUE : JNI_FALSE;
+  return atomic_load(&g_captured) != 0;
 }
 #endif

@@ -235,7 +235,7 @@ void resize_duel_hand_window(HWND hwnd)
 
   max_visible_cards = 8;
   card_step = g_duel_selected_card_window;
-#ifdef __ANDROID__
+#ifdef SHANDALAR_MOBILE
   /* Show enough of each card to put a finger on it. */
   card_step = max(card_step, (g_showlist_smallcard_height * 24) / 100);
 #endif
@@ -314,7 +314,7 @@ void resize_duel_hand_window(HWND hwnd)
     UpdateWindow(hwnd);
     SetWindowPos(hwnd, (HWND)0, 0, 0, window_width, window_height,
                  SWP_NOMOVE | SWP_NOZORDER);
-#ifdef __ANDROID__
+#ifdef SHANDALAR_MOBILE
     {
       RECT hand_rect;
       GetWindowRect(hwnd, &hand_rect);

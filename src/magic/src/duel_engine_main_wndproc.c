@@ -274,7 +274,7 @@ int g_duel_window_userdata_snapshot_offset = 0xc;
 int g_duel_selected_card_window;
 
 /* The prompt with the Done button. */
-#ifdef __ANDROID__
+#ifdef SHANDALAR_MOBILE
 #define PROMPT_HEIGHT_PERCENT 14
 #else
 #define PROMPT_HEIGHT_PERCENT 9

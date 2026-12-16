@@ -23,6 +23,11 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
+if(ANDROID OR IOS)
+  # Phones and tablets: touch instead of a mouse, dialogs of their own.
+  add_compile_definitions(SHANDALAR_MOBILE)
+endif()
+
 if(ANDROID)
   # The decompiled sources rely on x86's signed char; ARM Android's is not.
   add_compile_options(-fsigned-char)
@@ -113,6 +118,13 @@ set(SHANDALAR_MODDED_ASSET_DIR "${shandalar_default_modded_assets}" CACHE PATH "
 
 if(SHANDALAR_BUILD_TESTS)
   enable_testing()
+endif()
+
+if(IOS)
+  # Only the game is an app; libraries' tools (libwebp's webpmux) stay plain
+  # programs that nothing builds.
+  set(CMAKE_MACOSX_BUNDLE OFF)
+  set(CMAKE_XCODE_ATTRIBUTE_ONLY_ACTIVE_ARCH NO)
 endif()
 
 if(ANDROID)

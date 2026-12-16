@@ -74,7 +74,9 @@ add_library(shandalar_duel_engine STATIC
   src/iniFile.c
   src/magic_runtime.c
   src/android_host.c
-  src/android_report.c
+  src/touch_input.c
+  src/game_report.c
+  src/big_stack.c
   src/modded_card_rendering.c
   src/manalinkeh_host_abi.c
   src/manalinkeh_host_bridge.c
@@ -290,7 +292,7 @@ if(EMSCRIPTEN)
   endif()
 endif()
 
-if(NOT ANDROID)
+if(NOT ANDROID AND NOT IOS)
   install(TARGETS shandalar RUNTIME DESTINATION .)
 endif()
 
@@ -345,11 +347,83 @@ endif()
 if(EMSCRIPTEN)
   set_target_properties(magic-duel PROPERTIES EXCLUDE_FROM_ALL TRUE)
 endif()
-if(NOT ANDROID)
+if(NOT ANDROID AND NOT IOS)
   install(TARGETS magic-duel RUNTIME DESTINATION .)
 endif()
 
-if(APPLE AND NOT EMSCRIPTEN)
+# iOS: Magic Duel alone, for now. build-ios.sh signs it.
+if(IOS)
+  set(SHANDALAR_IOS_BUNDLE_ID "dev.shandalar.magic-duel" CACHE STRING "The iOS app's bundle identifier")
+  set(SHANDALAR_IOS_TEAM "" CACHE STRING "Apple developer team that signs the iOS app")
+  set(SHANDALAR_IOS_VERSION "dev" CACHE STRING "Version for problem reports")
+  set(SHANDALAR_IOS_BUILD "1" CACHE STRING "Build number, rising with each build")
+  set(SHANDALAR_IOS_SHORT_VERSION "1.0" CACHE STRING "Version shown to players")
+  set(SHANDALAR_IOS_ASSETS "" CACHE PATH "Game data to bring along in the app (from tools/pack_game_data.py --stage)")
+  set(SHANDALAR_REPORT_REPO "" CACHE STRING "GitHub repository for problem reports, owner/name")
+  set(SHANDALAR_REPORT_CLIENT_ID "" CACHE STRING "Client ID of the GitHub App that files them")
+  set(SHANDALAR_REPORT_TEST_SERVER "" CACHE STRING "A stand-in GitHub on localhost, for testing")
+  set(SHANDALAR_IOS_LOCAL_NETWORK "")
+  if(SHANDALAR_REPORT_TEST_SERVER)
+    set(SHANDALAR_IOS_LOCAL_NETWORK
+      "    <key>NSAppTransportSecurity</key>\n    <dict>\n        <key>NSAllowsLocalNetworking</key>\n        <true/>\n    </dict>")
+  endif()
+  set_target_properties(shandalar PROPERTIES EXCLUDE_FROM_ALL TRUE)
+  set(ios_dir "${CMAKE_CURRENT_BINARY_DIR}/ios")
+  configure_file(ios/Info.plist.in "${ios_dir}/Info.plist" @ONLY)
+  # The icon, from Magic.exe's.
+  set(ios_icons "${ios_dir}/Assets.xcassets")
+  file(MAKE_DIRECTORY "${ios_icons}/AppIcon.appiconset")
+  file(WRITE "${ios_icons}/Contents.json" "{\"info\":{\"version\":1,\"author\":\"xcode\"}}\n")
+  file(WRITE "${ios_icons}/AppIcon.appiconset/Contents.json"
+    "{\"images\":[{\"filename\":\"icon.png\",\"idiom\":\"universal\",\"platform\":\"ios\",\"size\":\"1024x1024\"}],\"info\":{\"version\":1,\"author\":\"xcode\"}}\n")
+  if(NOT EXISTS "${ios_icons}/AppIcon.appiconset/icon.png")
+    execute_process(
+      COMMAND sips -s format png "${SHANDALAR_SRC_ROOT}/magic/magic.ico" --out "${ios_dir}/icon-small.png"
+      COMMAND_ERROR_IS_FATAL ANY OUTPUT_QUIET)
+    # No transparency: iOS fills it black.
+    execute_process(
+      COMMAND sips -z 1024 1024 -s format jpeg "${ios_dir}/icon-small.png" --out "${ios_dir}/icon.jpg"
+      COMMAND_ERROR_IS_FATAL ANY OUTPUT_QUIET)
+    execute_process(
+      COMMAND sips -s format png "${ios_dir}/icon.jpg" --out "${ios_icons}/AppIcon.appiconset/icon.png"
+      COMMAND_ERROR_IS_FATAL ANY OUTPUT_QUIET)
+  endif()
+  target_sources(magic-duel PRIVATE
+    src/ios_host.m
+    src/ios_report.m
+    "${ios_icons}"
+  )
+  set_source_files_properties("${ios_icons}" PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+  set_source_files_properties(src/ios_host.m src/ios_report.m PROPERTIES
+    COMPILE_OPTIONS "-fobjc-arc;-fmodules")
+  target_link_libraries(magic-duel PRIVATE shandalar_miniz
+    "-framework UIKit" "-framework UniformTypeIdentifiers" "-framework AuthenticationServices")
+  set_target_properties(magic-duel PROPERTIES
+    OUTPUT_NAME MagicDuel
+    MACOSX_BUNDLE TRUE
+    MACOSX_BUNDLE_INFO_PLIST "${ios_dir}/Info.plist"
+    XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER "${SHANDALAR_IOS_BUNDLE_ID}"
+    XCODE_ATTRIBUTE_ASSETCATALOG_COMPILER_APPICON_NAME AppIcon
+    XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY "1,2"
+    XCODE_ATTRIBUTE_CODE_SIGN_STYLE Automatic
+    XCODE_ATTRIBUTE_DEVELOPMENT_TEAM "${SHANDALAR_IOS_TEAM}"
+    XCODE_ATTRIBUTE_CLANG_ENABLE_OBJC_ARC YES
+    # Function names stay in for problem reports.
+    XCODE_ATTRIBUTE_STRIP_STYLE debugging
+    XCODE_ATTRIBUTE_DEBUG_INFORMATION_FORMAT dwarf-with-dsym
+    # One scheme to open in Xcode, for signing the first time (README.md).
+    XCODE_GENERATE_SCHEME TRUE
+    XCODE_SCHEME_LAUNCH_CONFIGURATION Release
+  )
+  if(SHANDALAR_IOS_ASSETS)
+    # Copied in before Xcode signs the app.
+    add_custom_command(TARGET magic-duel POST_BUILD
+      COMMAND rsync -a --delete "${SHANDALAR_IOS_ASSETS}/" "$<TARGET_BUNDLE_DIR:magic-duel>/assets/"
+      VERBATIM)
+  endif()
+endif()
+
+if(APPLE AND NOT IOS AND NOT EMSCRIPTEN)
   # NAME.app: the binary plus a launcher that chooses the game data and keeps
   # saves in ~/Library/Application Support/Shandalar.
   function(shandalar_add_macos_app target app_name launcher bundle_id)

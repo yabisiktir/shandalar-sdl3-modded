@@ -2900,7 +2900,7 @@ LRESULT CALLBACK wndproc_MAGICGAME_CardClass(HWND hwnd, UINT msg, WPARAM wparam,
 
   if (msg == WM_MOUSEMOVE || msg == WM_NCMOUSEMOVE)
   {
-#ifdef __ANDROID__
+#ifdef SHANDALAR_MOBILE
     /* A finger does not linger: show the card below it at once. */
     if (g_duel_interface_options.layout != 2)
     {
