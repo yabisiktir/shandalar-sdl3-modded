@@ -9,7 +9,7 @@
 #include <boost/algorithm/string.hpp>
 #endif
 
-#ifdef __ANDROID__
+#ifdef SHANDALAR_MOBILE
 #include <string>
 #endif
 #include <ctype.h>
@@ -422,8 +422,8 @@ enum SoundFn
 #define WM_DECKBUILDER_QUERY_DRAG_RECT 0x8443
 #define WM_SHANDALAR_QUERY_SCROLL_STEP 0x8444 // winuser_sdl_compositor.h
 
-#ifdef __ANDROID__
-extern "C" int shandalar_android_choose_item(const char* items, int current);
+#ifdef SHANDALAR_MOBILE
+extern "C" int shandalar_mobile_choose_item(const char* items, int current);
 #define FULLCARD_HEIGHT 5650	// leaves more of the row below it, for fingers
 #else
 #define FULLCARD_HEIGHT 5900	// in 1/10000 of the window's
@@ -4595,7 +4595,7 @@ sub_40E570(HWND hwnd, POINT p2, bool singleclick, bool shifted)
   return 1;
 }
 
-#ifdef __ANDROID__
+#ifdef SHANDALAR_MOBILE
 // Finds a card by name among those listed. With a keyboard, its name is typed (WM_CHAR).
 static void
 find_card_by_name()
@@ -4614,7 +4614,7 @@ find_card_by_name()
   if (count <= 0)
     return;
 
-  const int found = shandalar_android_choose_item(names.c_str(), static_cast<int>(SendMessage(global_listbox_hwnd, LB_GETCURSEL, 0, 0)));
+  const int found = shandalar_mobile_choose_item(names.c_str(), static_cast<int>(SendMessage(global_listbox_hwnd, LB_GETCURSEL, 0, 0)));
   if (found < 0 || found >= count)
     return;
 
@@ -5344,7 +5344,7 @@ wndproc_DeckSurfaceClass(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam)
 
         if (can_add_debug_card())
           AppendMenu(global_decksurface_popup, MF_ENABLED, RES_MAINMENU_DEBUG_ADD_CARD, "Add card...");
-#ifdef __ANDROID__
+#ifdef SHANDALAR_MOBILE
 	InsertMenu(global_decksurface_popup, 0, MF_BYPOSITION, RES_MENU_FINDCARD, "Find card...");
 	InsertMenu(global_decksurface_popup, 1, MF_BYPOSITION|MF_SEPARATOR, 0, NULL);
 #endif
@@ -5464,7 +5464,7 @@ wndproc_DeckSurfaceClass(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam)
 	      SendMessage(global_main_hwnd, WM_CLOSE, 0, 0);
 	      return 0;
 
-#ifdef __ANDROID__
+#ifdef SHANDALAR_MOBILE
 	    case RES_MENU_FINDCARD:
 	      find_card_by_name();
 	      return 0;

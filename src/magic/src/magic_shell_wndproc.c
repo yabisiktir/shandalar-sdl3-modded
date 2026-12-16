@@ -1131,7 +1131,7 @@ static void shell_release_draw_resources(shell_draw_resources_t *resources)
 static BOOL shell_point_in_page_button(int page, POINT point)
 {
   RECT rect = SHELL_PAGE(page)->page_rect;
-#ifdef __ANDROID__
+#ifdef SHANDALAR_MOBILE
   rect.right += (rect.right - rect.left) * 2;
 #endif
   return SHELL_POINT_IN_RECT(&rect, point);

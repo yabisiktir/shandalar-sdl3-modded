@@ -1,5 +1,5 @@
-#ifdef __ANDROID__
-#include "android_host.h"
+#ifdef SHANDALAR_MOBILE
+#include "mobile_host.h"
 #endif
 #include "platform/gdi_compat.h"
 #include <stdio.h>
@@ -1108,8 +1108,8 @@ int RunNameEntryDialog(char *name_buffer)
   BlitTransparentRuns(g_page1_window_bounds, 0, 200, 0x114, 0x6a, g_page0_window_bounds, (global_screen_width - 0x114) / 2, ScaleUiCoordinate(dialog_top));
   DrawNameEntryDoneButton();
   ClearInputAndWaitForMouseRelease();
-#ifdef __ANDROID__
-  shandalar_android_show_keyboard((global_screen_width - 0x114) / 2, ScaleUiCoordinate(dialog_top),
+#ifdef SHANDALAR_MOBILE
+  shandalar_mobile_show_keyboard((global_screen_width - 0x114) / 2, ScaleUiCoordinate(dialog_top),
                                   0x114, 0x6a);
 #endif
   do
@@ -1130,8 +1130,8 @@ int RunNameEntryDialog(char *name_buffer)
     {
       if (key_code == 0x11b)
       {
-#ifdef __ANDROID__
-        shandalar_android_hide_keyboard();
+#ifdef SHANDALAR_MOBILE
+        shandalar_mobile_hide_keyboard();
 #endif
         return -1;
       }
@@ -1144,8 +1144,8 @@ int RunNameEntryDialog(char *name_buffer)
     DrawBlinkingNameCaret(g_page0_window_bounds, 0xb4, ScaleUiCoordinate(0x140) - text_width / 2, ScaleUiCoordinate(dialog_top) + 0x30, name_buffer,
                           g_name_entry_cursor);
   } while (1);
-#ifdef __ANDROID__
-  shandalar_android_hide_keyboard();
+#ifdef SHANDALAR_MOBILE
+  shandalar_mobile_hide_keyboard();
 #endif
 
   return 0;

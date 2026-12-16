@@ -41,7 +41,7 @@ import java.util.regex.Pattern;
 import org.json.JSONException;
 
 /**
- * Problem reports. android_report.c writes them when a game crashes, GameActivity when one freezes
+ * Problem reports. game_report.c writes them when a game crashes, GameActivity when one freezes
  * or the player asks. They wait in a folder until the player has seen them: nothing is sent before
  * the player agrees. They become GitHub issues if the app was built for that (README.md); otherwise
  * the player can only share the text.

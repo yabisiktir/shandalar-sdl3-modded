@@ -17,11 +17,11 @@
 #include "statwin/statwin.h"
 #include "shandalar_internal.h"
 
-#ifdef __ANDROID__
+#ifdef SHANDALAR_MOBILE
 #include <SDL3/SDL_main.h> /* main() is called by SDL's activity */
-#include "android_host.h"
-#include "android_report.h"
-#define SDL_PollEvent shandalar_android_poll_event
+#include "mobile_host.h"
+#include "game_report.h"
+#define SDL_PollEvent shandalar_mobile_poll_event
 #define GAME_WINDOW_FLAGS (SDL_WINDOW_RESIZABLE | SDL_WINDOW_FULLSCREEN)
 #else
 #define GAME_WINDOW_FLAGS SDL_WINDOW_RESIZABLE
@@ -92,7 +92,7 @@ static int g_duel_host_active;
  * on-screen keyboard: there text boxes ask for it (android_host.h). */
 static void start_text_input(void)
 {
-#ifndef __ANDROID__
+#ifndef SHANDALAR_MOBILE
   SDL_StartTextInput(g_window);
 #endif
 }
@@ -454,8 +454,8 @@ static void debug_inject_input(void)
 static BOOL pump_facemaker_ui(BOOL wait)
 {
   SDL_Event event;
-#ifdef __ANDROID__
-  shandalar_android_set_adventure_input(false);
+#ifdef SHANDALAR_MOBILE
+  shandalar_mobile_set_adventure_input(false);
 #endif
   debug_inject_input();
   while (SDL_PollEvent(&event))
@@ -487,8 +487,8 @@ static BOOL pump_facemaker_ui(BOOL wait)
 static BOOL pump_deckbuilder_ui(BOOL wait)
 {
   SDL_Event event;
-#ifdef __ANDROID__
-  shandalar_android_set_adventure_input(false);
+#ifdef SHANDALAR_MOBILE
+  shandalar_mobile_set_adventure_input(false);
 #endif
   debug_inject_input();
   while (SDL_PollEvent(&event))
@@ -522,8 +522,8 @@ static BOOL pump_deckbuilder_ui(BOOL wait)
 static BOOL pump_duel_ui(BOOL wait)
 {
   SDL_Event event;
-#ifdef __ANDROID__
-  shandalar_android_set_adventure_input(false);
+#ifdef SHANDALAR_MOBILE
+  shandalar_mobile_set_adventure_input(false);
 #endif
   debug_inject_input();
   while (SDL_PollEvent(&event))
@@ -541,7 +541,7 @@ static BOOL pump_duel_ui(BOOL wait)
   SDL_RenderClear(g_renderer);
   shandalar_win32_imgui_begin_frame();
   shandalar_win32_imgui_present(g_renderer);
-#ifdef __ANDROID__
+#ifdef SHANDALAR_MOBILE
   shandalar_deck_imgui_menu_button(); /* the deck builder's right-click menu */
 #endif
   shandalar_win32_imgui_render(g_renderer);
@@ -747,8 +747,8 @@ static void hand_over_typed_key(void)
 void shandalar_host_pump(void)
 {
   SDL_Event event;
-#ifdef __ANDROID__
-  shandalar_android_set_adventure_input(true);
+#ifdef SHANDALAR_MOBILE
+  shandalar_mobile_set_adventure_input(true);
 #endif
   debug_inject_input();
   float x;
@@ -952,13 +952,25 @@ SDL_Renderer *shandalar_host_sdl_renderer(void)
 int magic_shell_port_main(HINSTANCE instance, int show, int argc, char **argv);
 #endif
 
+#ifdef SDL_PLATFORM_IOS
+#include "ios_host.h"
+static int game_main(int argc, char **argv);
+
 int main(int argc, char **argv)
+{
+  return shandalar_ios_main(argc, argv, game_main);
+}
+
+static int game_main(int argc, char **argv)
+#else
+int main(int argc, char **argv)
+#endif
 {
   char cmd_line[1] = "";
   const char *asset_root;
   const char *icon_path = SDL_getenv("SHANDALAR_WINDOW_ICON");
   int result;
-#ifdef __ANDROID__
+#ifdef SHANDALAR_MOBILE
   shandalar_report_install();
 #endif
   if (!shandalar_mod_init_from_args(&argc, argv)) {
@@ -975,7 +987,7 @@ int main(int argc, char **argv)
     asset_root = SHANDALAR_NATIVE_ASSET_ROOT;
 #endif
   SDL_SetHint(SDL_HINT_APP_ID, "shandalar");
-#ifdef __ANDROID__
+#ifdef SHANDALAR_MOBILE
   /* android_host.c makes the mouse input, and Back is Escape. */
   SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
   SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");
@@ -997,6 +1009,9 @@ int main(int argc, char **argv)
                                    global_screen_height, GAME_WINDOW_FLAGS,
                                    &g_window, &g_renderer))
     return 1;
+#ifdef SHANDALAR_MOBILE
+  shandalar_mobile_window_ready(g_window);
+#endif
   if (icon_path && icon_path[0]) {
     SDL_Surface *icon = IMG_Load(icon_path);
     if (icon) {

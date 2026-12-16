@@ -15,7 +15,7 @@ static int load_text_file(const char *file_name, const char *section_name)
 {
   SDL_IOStream *f;
   char line[300] = "";
-  char path[128];
+  char path[264]; /* 128 in Magic.exe; the game's folder may be longer */
   char section_line[300]; // ebp - 0x134
   unsigned int num_text;
   int i;

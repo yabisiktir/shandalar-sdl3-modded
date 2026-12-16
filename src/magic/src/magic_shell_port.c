@@ -13,8 +13,8 @@
 #include "manalinkinterface/manalinkinterface.h"
 #include "platform/file_io.h"
 #include <SDL3/SDL.h>
-#ifdef __ANDROID__
-#include "shandalar/src/android_host.h"
+#ifdef SHANDALAR_MOBILE
+#include "shandalar/src/mobile_host.h"
 #endif
 
 #undef LoadImage
@@ -177,8 +177,8 @@ static int open_native_file(const char *path)
 /* Start Shandalar from next to this program. */
 static int open_shandalar(void)
 {
-#ifdef __ANDROID__
-  return shandalar_android_start_adventure();
+#ifdef SHANDALAR_MOBILE
+  return shandalar_mobile_start_adventure();
 #else
   const char *base = SDL_GetBasePath();
   char path[1024];
@@ -711,11 +711,11 @@ static BOOL run_file_dialog(OPENFILENAMEA *file, int save)
   /* SDL takes the last part for a file name unless the path ends in "/". */
   if (i > 0 && initial[i - 1] != '/')
     SDL_strlcat(initial, "/", sizeof(initial));
-#ifdef __ANDROID__
+#ifdef SHANDALAR_MOBILE
   /* The system's pickers hand out content URIs; the saves are our own files. */
   (void)filter_count;
   g_file_dialog_path[0] = '\0';
-  if (!shandalar_android_file_dialog(save != 0, initial, file->lpstrDefExt, g_file_dialog_path,
+  if (!shandalar_mobile_file_dialog(save != 0, initial, file->lpstrDefExt, g_file_dialog_path,
                                      sizeof(g_file_dialog_path)))
     return FALSE;
 #else

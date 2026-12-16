@@ -43,7 +43,7 @@ static void choose_screen_size(int *width, int *height)
   SDL_Rect usable;
   int w = 0x400;
   int h = 0x300;
-#ifdef __ANDROID__
+#ifdef SHANDALAR_MOBILE
   /* A device's pixels are small: keep the original height, which makes text
    * and cards readable, and use the display's full width. */
   if (!setting && SDL_GetDisplayBounds(SDL_GetDisplayForWindow(window), &usable) &&

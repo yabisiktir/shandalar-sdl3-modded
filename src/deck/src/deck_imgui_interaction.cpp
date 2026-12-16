@@ -73,7 +73,7 @@ void draw_deck_surface_menu_button()
       ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
       ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav |
       ImGuiWindowFlags_NoBringToFrontOnFocus;
-#ifdef __ANDROID__
+#ifdef SHANDALAR_MOBILE
   const float size = 44.0f;
 #else
   const float size = 30.0f;

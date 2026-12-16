@@ -17,9 +17,9 @@
 #ifndef _WIN32
 extern "C" int shandalar_resolve_existing_path(const char *path, char *out, size_t out_size);
 #endif
-#ifdef __ANDROID__
+#ifdef SHANDALAR_MOBILE
 #include <string>
-extern "C" int shandalar_android_choose_item(const char *items, int current);
+extern "C" int shandalar_mobile_choose_item(const char *items, int current);
 extern "C" void shandalar_report_by_player(void);
 #endif
 
@@ -238,7 +238,7 @@ void draw_window_scrollbars(HWND window)
     return;
 
   ImGui::PushID(window);
-#ifdef __ANDROID__
+#ifdef SHANDALAR_MOBILE
   ImGui::PushStyleVar(ImGuiStyleVar_FramePadding,
                       ImVec2(4.0f, (horizontal_extent - ImGui::GetFontSize()) * 0.5f));
   ImGui::PushStyleVar(ImGuiStyleVar_GrabMinSize, 48.0f);
@@ -292,7 +292,7 @@ void draw_window_scrollbars(HWND window)
     if (ImGui::ArrowButton("##scroll-down", ImGuiDir_Down))
       SendMessageA(window, WM_VSCROLL, SB_LINEDOWN, 0);
   }
-#ifdef __ANDROID__
+#ifdef SHANDALAR_MOBILE
   ImGui::PopStyleVar(2);
 #endif
   ImGui::PopID();
@@ -363,7 +363,7 @@ void draw_static_text(const char *text, const RECT &rect, LONG style,
   draw_list->PopClipRect();
 }
 
-#ifdef __ANDROID__
+#ifdef SHANDALAR_MOBILE
 const char *const kMenuFont = "TT0298M_.TTF";
 const int kMenuFontSize = 24;
 #endif
@@ -935,7 +935,7 @@ bool draw_classic_edit(HWND window, char *text, size_t text_size, const RECT &re
 }
 
 
-#ifdef __ANDROID__
+#ifdef SHANDALAR_MOBILE
 const float kClassicScrollbar = 28.0f;
 const float kListRowPadding = 18.0f;
 #else
@@ -947,7 +947,7 @@ const float kListRowPadding = 2.0f;
  * go. True while a release must not choose the item below it. */
 bool touch_scroll()
 {
-#ifdef __ANDROID__
+#ifdef SHANDALAR_MOBILE
   static ImGuiID target;
   static bool dragging;
   static float velocity;
@@ -1046,7 +1046,7 @@ void scroll_row_into_view(int index, float row_height)
     ImGui::SetScrollY(top + row_height - view);
 }
 
-#ifdef __ANDROID__
+#ifdef SHANDALAR_MOBILE
 /* Android's own list is easier on a finger than a drop-down, and searches. */
 void choose_combo_item(HWND window)
 {
@@ -1060,7 +1060,7 @@ void choose_combo_item(HWND window)
       items += '\n';
     items += item;
   }
-  const int chosen = count > 0 ? shandalar_android_choose_item(items.c_str(), current) : -1;
+  const int chosen = count > 0 ? shandalar_mobile_choose_item(items.c_str(), current) : -1;
   if (chosen >= 0 && chosen < count) {
     SendMessageA(window, CB_SETCURSEL, chosen, 0);
     send_control_command(window, CBN_SELCHANGE);
@@ -1175,7 +1175,7 @@ bool draw_classic_combo(HWND window, const RECT &rect, bool enabled)
 
   if (clicked && enabled) {
     SetFocus(window);
-#ifdef __ANDROID__
+#ifdef SHANDALAR_MOBILE
     choose_combo_item(window);
 #else
     ImGui::OpenPopup("##classic-combo-list");
@@ -1710,7 +1710,7 @@ void draw_builtin_control(HWND window)
     char preview[1024] = {};
     if (current >= 0) SendMessageA(window, CB_GETLBTEXT, current, (LPARAM)preview);
     ImGui::SetNextItemWidth(width);
-#ifdef __ANDROID__
+#ifdef SHANDALAR_MOBILE
     if (ImGui::BeginCombo("##combo", preview)) {
       ImGui::CloseCurrentPopup();
       ImGui::EndCombo();
@@ -2036,7 +2036,7 @@ void draw_popup_menu(void)
   }
 
   ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(12.0f, 10.0f));
-#ifdef __ANDROID__
+#ifdef SHANDALAR_MOBILE
   ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(10.0f, 18.0f));
   ImFont *font = cached_font(kMenuFont, kMenuFontSize);
 #else
@@ -2050,7 +2050,7 @@ void draw_popup_menu(void)
       opened_menu = nullptr;
       ImGui::CloseCurrentPopup();
     }
-#ifdef __ANDROID__
+#ifdef SHANDALAR_MOBILE
     else {
       ImGui::Separator();
       if (ImGui::MenuItem("Report a problem...")) {
@@ -2074,7 +2074,7 @@ void draw_popup_menu(void)
 void draw_territory_menu_button(HWND territory, int index,
                                 bool interaction_enabled)
 {
-  #ifdef __ANDROID__
+  #ifdef SHANDALAR_MOBILE
   const float size = 44.0f;
 #else
   const float size = 30.0f;
@@ -2239,7 +2239,7 @@ void draw_controls(void)
 
 }  // namespace
 
-#ifdef __ANDROID__
+#ifdef SHANDALAR_MOBILE
 /* Android slides the window so that the on-screen keyboard does not cover the
  * text being typed. Tell it where that is on the screen, not in the game. */
 static void (*g_backend_set_ime_data)(ImGuiContext *, ImGuiViewport *, ImGuiPlatformImeData *);
@@ -2283,11 +2283,11 @@ extern "C" int shandalar_win32_imgui_init(SDL_Window *window, SDL_Renderer *rend
       !ImGui_ImplSDL3_InitForSDLRenderer(window, renderer) ||
       !ImGui_ImplSDLRenderer3_Init(renderer))
     return 0;
-#ifdef __ANDROID__
+#ifdef SHANDALAR_MOBILE
   g_backend_set_ime_data = ImGui::GetPlatformIO().Platform_SetImeDataFn;
   ImGui::GetPlatformIO().Platform_SetImeDataFn = set_ime_data;
 #endif
-#ifdef __ANDROID__
+#ifdef SHANDALAR_MOBILE
   cached_font(kMenuFont, kMenuFontSize); /* ready before the first menu opens */
 #endif
   return 1;

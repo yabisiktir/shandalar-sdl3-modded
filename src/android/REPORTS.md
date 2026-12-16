@@ -1,8 +1,11 @@
 # Problem reports on GitHub
 
 When a game crashes or freezes, or the player chooses "Report a problem..." (in a
-menu, or by holding the app's icon), the app offers to file an issue. The player
-signs in to GitHub for it and the issue is in their name.
+menu, or on Android by holding the app's icon), the app offers to file an issue. The
+player signs in to GitHub for it and the issue is in their name. The same goes for
+the iPhone and iPad app (`src/shandalar/src/ios_report.m`), except that iOS cannot
+show anything while the game is frozen: it writes the report down and offers it at
+the next start.
 
 ## Setting it up
 
@@ -22,6 +25,8 @@ signs in to GitHub for it and the issue is in their name.
 
        SHANDALAR_REPORT_REPO=owner/name SHANDALAR_REPORT_CLIENT_ID=Iv... ./build-android.sh
 
+   and the same before `./build-ios.sh`.
+
 Without the client ID, the app opens GitHub's page for a new issue in the browser,
 filled in. Without the repository, players can only share the text.
 
@@ -38,7 +43,7 @@ Reports the player starts from the menu have no ID and get an issue each.
 
 ## What is in a report
 
-The kind of problem, the app's version, the device's model, Android version and
+The kind of problem, the app's version, the device's model, Android or iOS version and
 screen, the functions the game was in, and the state of the duel: turn, phase, life
 and the cards in play. No names, saves or files. The player can read it before
 anything is sent, and nothing is sent unasked unless they tick that.
@@ -46,4 +51,5 @@ anything is sent, and nothing is sent unasked unless they tick that.
 `tools/read_report.py` adds source lines, for the last few builds made here.
 
 `SHANDALAR_REPORT_TEST_SERVER=http://localhost:PORT` sends everything to a stand-in
-for GitHub instead, over `adb reverse tcp:PORT tcp:PORT`.
+for GitHub instead, over `adb reverse tcp:PORT tcp:PORT`; on iOS, only the Simulator
+reaches the Mac's localhost.

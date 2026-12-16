@@ -512,7 +512,7 @@ static int resolve_case_insensitive_path(const char *path, char *out, size_t out
 
 const char *shandalar_sdl_path(const char *path, char *out, size_t out_size)
 {
-#ifdef __ANDROID__
+#ifdef SHANDALAR_MOBILE
   char folder[1024];
   if (path && path[0] != '/' && getcwd(folder, sizeof(folder)) &&
       (size_t)snprintf(out, out_size, "%s/%s", folder, path) < out_size)
