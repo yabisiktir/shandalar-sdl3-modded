@@ -52,6 +52,10 @@ struct CachedFont {
 std::vector<CachedFont> g_cached_fonts;
 std::vector<CachedFont> g_pending_fonts;
 HWND g_territory_menu_windows[2];
+/* Set by the host: a screen drawn over the game, and what a menu's
+ * "Settings..." opens. */
+void (*g_overlay_draw)(void);
+void (*g_settings_action)(void);
 HWND g_listbox_drag_candidate;
 bool g_combo_list_open; /* set while drawing a frame with an open drop-down */
 HWND g_listbox_drag_target;
@@ -417,6 +421,34 @@ void resolve_font_path(char *path, size_t size)
 #endif
 }
 
+/* Screen pixels per pixel of the game's own size. Fonts are rasterized at
+ * that density, so their text is as sharp as the screen allows instead of
+ * being stretched from the game's size. */
+float g_font_density = 1.0f;
+
+void measure_font_density(SDL_Renderer *renderer)
+{
+  int output_w = 0, output_h = 0, logical_w = 0, logical_h = 0;
+  const char *setting = SDL_getenv("SHANDALAR_FONT_DENSITY");
+  g_font_density = 1.0f;
+  if (setting && *setting) {
+    g_font_density = SDL_clamp((float)SDL_atof(setting), 1.0f, 4.0f);
+    return;
+  }
+  if (SDL_GetCurrentRenderOutputSize(renderer, &output_w, &output_h) &&
+      SDL_GetRenderLogicalPresentation(renderer, &logical_w, &logical_h, nullptr) &&
+      logical_w > 0 && logical_h > 0)
+    g_font_density = SDL_clamp(SDL_min((float)output_w / logical_w, (float)output_h / logical_h),
+                               1.0f, 4.0f);
+}
+
+ImFontConfig font_config()
+{
+  ImFontConfig config;
+  config.RasterizerDensity = g_font_density;
+  return config;
+}
+
 /* Between frames only: the atlas cannot change while a frame is built. */
 void load_pending_fonts()
 {
@@ -429,8 +461,9 @@ void load_pending_fonts()
       char path[1024];
       SDL_snprintf(path, sizeof(path), "%s/%s", font_root, pending.file);
       resolve_font_path(path, sizeof(path));
+      const ImFontConfig config = font_config();
       pending.font = io.Fonts->AddFontFromFileTTF(
-          path, static_cast<float>(pending.pixel_size));
+          path, static_cast<float>(pending.pixel_size), &config);
     }
     g_cached_fonts.push_back(pending);
   }
@@ -2050,9 +2083,19 @@ void draw_popup_menu(void)
       opened_menu = nullptr;
       ImGui::CloseCurrentPopup();
     }
-#ifdef SHANDALAR_MOBILE
-    else {
+    else if (g_settings_action) {
       ImGui::Separator();
+      if (ImGui::MenuItem("Settings...")) {
+        shandalar_win32_dismiss_popup();
+        opened_menu = nullptr;
+        ImGui::CloseCurrentPopup();
+        g_settings_action();
+      }
+    }
+#ifdef SHANDALAR_MOBILE
+    if (opened_menu == menu) {
+      if (!g_settings_action)
+        ImGui::Separator();
       if (ImGui::MenuItem("Report a problem...")) {
         shandalar_win32_dismiss_popup();
         opened_menu = nullptr;
@@ -2266,7 +2309,9 @@ extern "C" int shandalar_win32_imgui_init(SDL_Window *window, SDL_Renderer *rend
   ImGui::StyleColorsClassic();
   ImGuiIO &io = ImGui::GetIO();
   io.IniFilename = nullptr;
-  io.Fonts->AddFontDefault();
+  measure_font_density(renderer);
+  const ImFontConfig config = font_config();
+  io.Fonts->AddFontDefault(&config);
   const char *font_root = shandalar_default_font_root();
   for (DialogFont &candidate : g_dialog_fonts) {
     candidate.font = nullptr;
@@ -2275,7 +2320,7 @@ extern "C" int shandalar_win32_imgui_init(SDL_Window *window, SDL_Renderer *rend
       SDL_snprintf(path, sizeof(path), "%s/%s", font_root, candidate.file);
       resolve_font_path(path, sizeof(path));
       candidate.font = io.Fonts->AddFontFromFileTTF(
-          path, static_cast<float>(candidate.pixel_size));
+          path, static_cast<float>(candidate.pixel_size), &config);
     }
   }
   g_renderer = renderer;
@@ -2347,6 +2392,9 @@ extern "C" void shandalar_win32_imgui_begin_frame(void)
   GetClientRect(GetDesktopWindow(), &rect);
   ImGui::GetIO().DisplaySize = ImVec2(static_cast<float>(rect.right),
                                       static_cast<float>(rect.bottom));
+  /* SDL's logical presentation already maps the game's pixels to the
+   * screen's; on a dense screen the backend would scale everything again. */
+  ImGui::GetIO().DisplayFramebufferScale = ImVec2(1.0f, 1.0f);
   SDL_GetMouseState(&window_x, &window_y);
   if (g_debug_mouse_active)
     ImGui::GetIO().AddMousePosEvent(g_debug_mouse_x, g_debug_mouse_y);
@@ -2370,6 +2418,8 @@ extern "C" void shandalar_win32_imgui_present(SDL_Renderer *renderer)
     draw_window_tree(renderer, window, draw_list);
   draw_popups_of_hidden_owners(renderer, desktop, draw_list);
   draw_controls();
+  if (g_overlay_draw)
+    g_overlay_draw();
 }
 
 extern "C" void shandalar_win32_imgui_render(SDL_Renderer *renderer)
@@ -2463,4 +2513,26 @@ extern "C" void shandalar_win32_imgui_unregister_territory_menu(HWND territory)
     if (g_territory_menu_windows[index] == territory)
       g_territory_menu_windows[index] = nullptr;
   }
+}
+
+extern "C" void shandalar_win32_imgui_set_overlay(void (*draw)(void))
+{
+  g_overlay_draw = draw;
+}
+
+extern "C" void shandalar_win32_imgui_set_settings_action(void (*open)(void))
+{
+  g_settings_action = open;
+}
+
+/* For the host's own screens. A font is ready from the frame after its first
+ * request; until then, NULL. */
+ImFont *shandalar_win32_imgui_font(const char *file, int pixel_size)
+{
+  return cached_font(file, pixel_size);
+}
+
+bool shandalar_win32_imgui_touch_scroll(void)
+{
+  return touch_scroll();
 }

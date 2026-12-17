@@ -316,13 +316,21 @@ void resize_duel_hand_window(HWND hwnd)
                  SWP_NOMOVE | SWP_NOZORDER);
 #ifdef SHANDALAR_MOBILE
     {
+      /* On the screen, and beside the lands, which line the board's right
+       * edge: with big cards the hand would cover them. */
+      const int land_left =
+          GetSystemMetrics(SM_CXSCREEN) - 10 - g_showlist_smallcard_width - 6;
       RECT hand_rect;
+      POINT hand_position;
       GetWindowRect(hwnd, &hand_rect);
+      hand_position.x = hand_rect.left;
+      hand_position.y = hand_rect.top;
       if (hand_rect.bottom > GetSystemMetrics(SM_CYSCREEN))
-      {
-        POINT hand_position;
-        hand_position.x = hand_rect.left;
         hand_position.y = max(0, GetSystemMetrics(SM_CYSCREEN) - window_height);
+      if (hand_rect.right > land_left)
+        hand_position.x = max(0, land_left - window_width);
+      if (hand_position.x != hand_rect.left || hand_position.y != hand_rect.top)
+      {
         if ((GetWindowLongA(hwnd, GWL_STYLE) & WS_CHILD) != 0)
         {
           ScreenToClient(GetParent(hwnd), &hand_position);

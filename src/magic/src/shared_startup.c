@@ -326,13 +326,13 @@ int setup_paths_and_load_text_etc(char *message_buffer)
     strcat(message_buffer, "\n");
   }
 
-  if (!CreateOffscreen32bppDibSection(GetSystemMetrics(SM_CXSCREEN),
+  if (!CreateOffscreenDibSectionScaled(GetSystemMetrics(SM_CXSCREEN),
                                       GetSystemMetrics(SM_CYSCREEN),
                                       &g_shared_offscreen_dc,
                                       &g_duel_backbuffer_bmi,
                                       &g_shared_offscreen_bitmap,
                                       &g_shared_offscreen_prev_object,
-                                      &g_shared_offscreen_bits))
+                                      &g_shared_offscreen_bits, SHANDALAR_WINDOW_SCALE))
   {
     ok = 0;
     load_text(global_ui_strings_filename, "PROMPT_STARTUPERROR");

@@ -2518,9 +2518,21 @@ void rotate_dib_rect_clockwise(BITMAPINFO *bmi, unsigned char *bits, RECT *rect)
     return;
 
   CopyRect(&bounds, rect);
+  width = bmi->bmiHeader.biWidth;
+#ifndef _WIN32
+  /* The duel's back buffer may be finer than the game's pixels. */
+  if (bits == g_shared_offscreen_bits)
+  {
+    const int scale = shandalar_bitmap_scale(g_shared_offscreen_bitmap);
+    bounds.left *= scale;
+    bounds.top *= scale;
+    bounds.right *= scale;
+    bounds.bottom *= scale;
+    width *= scale;
+  }
+#endif
   --bounds.right;
   --bounds.bottom;
-  width = bmi->bmiHeader.biWidth;
   bit_count = (unsigned int)bmi->bmiHeader.biBitCount;
   while (!(bounds.right <= bounds.left))
   {

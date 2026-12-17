@@ -623,6 +623,10 @@ void dispatch_duel_engine_message(MSG *message)
 
 // FUNCTION: MAGIC 0x0050d20f
 // FUNCTION: SHANDALAR 0x005472f1
+/* Set by the host: called with 1 before the duel's window is made, and with 0
+ * once it is gone (a duel may use another screen size than the menus). */
+void (*g_duel_screen_hook)(int in_duel);
+
 int initialize_duel_engine_window(void)
 {
   DWORD style;
@@ -644,6 +648,8 @@ int initialize_duel_engine_window(void)
   LoadDuelInterfaceRegistryOptions();
   register_window_classes();
 
+  if (g_duel_screen_hook)
+    g_duel_screen_hook(1);
   style = 0x82000000;
   if ((g_duel_mode_flags & 1) == 0)
   {
@@ -757,6 +763,8 @@ void shutdown_duel_engine_window(void)
   destroy_windowclasses();
   DeleteCriticalSection(&g_duel_render_lock);
   GdiFlush();
+  if (g_duel_screen_hook)
+    g_duel_screen_hook(0);
 }
 
 // FUNCTION: MAGIC 0x00421830

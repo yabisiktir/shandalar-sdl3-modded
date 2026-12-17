@@ -38,6 +38,8 @@ struct ShandalarBitmap {
   PALETTEENTRY color_table[256];
   int has_color_table;
   unsigned int color_table_revision;
+  /* Real pixels per game pixel; width, height and pitch are real pixels. */
+  int scale;
 };
 
 struct ShandalarPalette {
@@ -402,6 +404,34 @@ static unsigned char color_to_index(HDC dc, COLORREF color)
 
 static void apply_rop(unsigned char *dst, unsigned char src, DWORD rop);
 
+static int g_window_scale = 1;
+
+void shandalar_gdi_set_window_scale(int scale)
+{
+  g_window_scale = scale >= 1 && scale <= 4 ? scale : 1;
+}
+
+int shandalar_gdi_window_scale(void)
+{
+  return g_window_scale;
+}
+
+static int bitmap_scale(HBITMAP bitmap)
+{
+  return bitmap && bitmap->scale > 1 ? bitmap->scale : 1;
+}
+
+int shandalar_bitmap_scale(HBITMAP bitmap)
+{
+  return bitmap_scale(bitmap);
+}
+
+/* Real pixels per game pixel in what the DC draws on. */
+static int dc_scale(HDC dc)
+{
+  return dc ? bitmap_scale(dc->bitmap) : 1;
+}
+
 static unsigned char *pixel_at(HBITMAP bitmap, int x, int y)
 {
   int row;
@@ -492,7 +522,8 @@ HDC CreateCompatibleDC(HDC unused)
   return dc;
 }
 
-static int map_x(HDC dc, int x)
+/* Logical to device coordinates, in game pixels: what LPtoDP reports. */
+static int map_x_game(HDC dc, int x)
 {
   if (!dc)
     return x;
@@ -502,7 +533,7 @@ static int map_x(HDC dc, int x)
          (x - dc->window_org_x) * dc->viewport_ext_x / dc->window_ext_x;
 }
 
-static int map_y(HDC dc, int y)
+static int map_y_game(HDC dc, int y)
 {
   if (!dc)
     return y;
@@ -512,18 +543,39 @@ static int map_y(HDC dc, int y)
          (y - dc->window_org_y) * dc->viewport_ext_y / dc->window_ext_y;
 }
 
+/* Logical coordinates to the bitmap's real pixels, where drawing happens.
+ * Mapping modes keep their precision: the scale applies before dividing. */
+static int map_x(HDC dc, int x)
+{
+  const int scale = dc_scale(dc);
+  if (!dc || scale == 1 || dc->map_mode == MM_TEXT)
+    return map_x_game(dc, x) * scale;
+  return (dc->device_org_x + dc->viewport_org_x) * scale +
+         (int)((int64_t)(x - dc->window_org_x) * dc->viewport_ext_x * scale / dc->window_ext_x);
+}
+
+static int map_y(HDC dc, int y)
+{
+  const int scale = dc_scale(dc);
+  if (!dc || scale == 1 || dc->map_mode == MM_TEXT)
+    return map_y_game(dc, y) * scale;
+  return (dc->device_org_y + dc->viewport_org_y) * scale +
+         (int)((int64_t)(y - dc->window_org_y) * dc->viewport_ext_y * scale / dc->window_ext_y);
+}
+
+/* Real pixels per logical unit: font sizes, and text sizes reported back. */
 static double device_scale_x(HDC dc)
 {
   if (!dc || dc->map_mode == MM_TEXT || !dc->window_ext_x)
-    return 1.0;
-  return fabs((double)dc->viewport_ext_x / (double)dc->window_ext_x);
+    return (double)dc_scale(dc);
+  return fabs((double)dc->viewport_ext_x / (double)dc->window_ext_x) * dc_scale(dc);
 }
 
 static double device_scale_y(HDC dc)
 {
   if (!dc || dc->map_mode == MM_TEXT || !dc->window_ext_y)
-    return 1.0;
-  return fabs((double)dc->viewport_ext_y / (double)dc->window_ext_y);
+    return (double)dc_scale(dc);
+  return fabs((double)dc->viewport_ext_y / (double)dc->window_ext_y) * dc_scale(dc);
 }
 
 static int logical_from_device(int value, double scale)
@@ -634,6 +686,24 @@ HBITMAP CreateDIBSection(HDC dc, const BITMAPINFO *info, UINT usage, void **bits
   return bitmap;
 }
 
+HBITMAP shandalar_create_scaled_dib_section(const BITMAPINFO *info, void **bits, int scale)
+{
+  BITMAPINFO real;
+  HBITMAP bitmap;
+  if (!info || !bits)
+    return NULL;
+  if (scale <= 1)
+    return CreateDIBSection(NULL, info, DIB_RGB_COLORS, bits, NULL, 0);
+  real = *info;
+  real.bmiHeader.biWidth *= scale;
+  real.bmiHeader.biHeight *= scale;
+  real.bmiHeader.biSizeImage = 0;
+  bitmap = CreateDIBSection(NULL, &real, DIB_RGB_COLORS, bits, NULL, 0);
+  if (bitmap)
+    bitmap->scale = scale;
+  return bitmap;
+}
+
 HBITMAP CreateBitmap(int width, int height, UINT planes, UINT bits_per_pixel, const void *bits)
 {
   BITMAPINFO info;
@@ -655,9 +725,18 @@ HBITMAP CreateBitmap(int width, int height, UINT planes, UINT bits_per_pixel, co
 HBITMAP CreateCompatibleBitmap(HDC dc, int width, int height)
 {
   UINT bits_per_pixel = 8;
+  BITMAPINFO info;
+  void *pixels;
   if (dc && dc->bitmap && dc->bitmap->bits_per_pixel > 0)
     bits_per_pixel = (UINT)dc->bitmap->bits_per_pixel;
-  return CreateBitmap(width, height, 1, bits_per_pixel, NULL);
+  if (dc_scale(dc) == 1)
+    return CreateBitmap(width, height, 1, bits_per_pixel, NULL);
+  /* The game only draws on these, so they can be as fine as the window. */
+  memset(&info, 0, sizeof(info));
+  info.bmiHeader.biWidth = width;
+  info.bmiHeader.biHeight = height;
+  info.bmiHeader.biBitCount = (WORD)bits_per_pixel;
+  return shandalar_create_scaled_dib_section(&info, &pixels, dc_scale(dc));
 }
 
 HGDIOBJ SelectObject(HDC dc, HGDIOBJ object)
@@ -677,8 +756,21 @@ HGDIOBJ SelectObject(HDC dc, HGDIOBJ object)
        * fail-closed equivalent. */
       int previous_doomed = previous != NULL && ((HBITMAP)previous)->delete_pending &&
                             ((HBITMAP)previous)->dc_references == 1;
+      const int old_scale = bitmap_scale((HBITMAP)previous);
+      const int new_scale = bitmap_scale((HBITMAP)object);
       reference_bitmap((HBITMAP)object);
       dc->bitmap = (HBITMAP)object;
+      if (old_scale != new_scale) {
+        /* Clip rectangles are kept in the bitmap's real pixels. */
+        RECT *rects[2] = {&dc->clip, &dc->excluded_clip};
+        int i;
+        for (i = 0; i < 2; ++i) {
+          rects[i]->left = rects[i]->left / old_scale * new_scale;
+          rects[i]->top = rects[i]->top / old_scale * new_scale;
+          rects[i]->right = rects[i]->right / old_scale * new_scale;
+          rects[i]->bottom = rects[i]->bottom / old_scale * new_scale;
+        }
+      }
       release_bitmap((HBITMAP)previous);
       if (previous_doomed) {
         previous = NULL;
@@ -760,29 +852,37 @@ int WINAPI shandalar_GetObjectA(HGDIOBJ object, int size, void *out)
     return 0;
   if (header->kind == OBJECT_BITMAP && size >= (int)sizeof(BITMAP)) {
     HBITMAP bitmap = (HBITMAP)object;
+    /* A finer bitmap is described in game pixels; its memory is not the
+     * game's to read (only the duel's back buffer is, and it knows). */
+    const int scale = bitmap_scale(bitmap);
+    const int width = bitmap->width / scale;
+    const int height = bitmap->height / scale;
+    const int pitch = scale == 1 ? bitmap->pitch
+                                 : (width * (bitmap->bits_per_pixel / 8 ? bitmap->bits_per_pixel / 8 : 1) + 3) & ~3;
+    void *bits = scale == 1 ? bitmap->pixels : NULL;
     if (size >= (int)sizeof(DIBSECTION)) {
       DIBSECTION *result = (DIBSECTION *)out;
       memset(result, 0, sizeof(*result));
-      result->dsBm.bmWidth = bitmap->width;
-      result->dsBm.bmHeight = bitmap->height;
-      result->dsBm.bmWidthBytes = bitmap->pitch;
+      result->dsBm.bmWidth = width;
+      result->dsBm.bmHeight = height;
+      result->dsBm.bmWidthBytes = pitch;
       result->dsBm.bmPlanes = 1;
       result->dsBm.bmBitsPixel = (WORD)bitmap->bits_per_pixel;
-      result->dsBm.bmBits = bitmap->pixels;
+      result->dsBm.bmBits = bits;
       result->dsBmih.biSize = sizeof(result->dsBmih);
-      result->dsBmih.biWidth = bitmap->width;
-      result->dsBmih.biHeight = bitmap->height;
+      result->dsBmih.biWidth = width;
+      result->dsBmih.biHeight = height;
       result->dsBmih.biBitCount = (WORD)bitmap->bits_per_pixel;
       return sizeof(*result);
     } else {
       BITMAP *result = (BITMAP *)out;
       memset(result, 0, sizeof(*result));
-      result->bmWidth = bitmap->width;
-      result->bmHeight = bitmap->height;
-      result->bmWidthBytes = bitmap->pitch;
+      result->bmWidth = width;
+      result->bmHeight = height;
+      result->bmWidthBytes = pitch;
       result->bmPlanes = 1;
       result->bmBitsPixel = (WORD)bitmap->bits_per_pixel;
-      result->bmBits = bitmap->pixels;
+      result->bmBits = bits;
       return sizeof(*result);
     }
   }
@@ -873,12 +973,83 @@ static BOOL stretch_blt_bgr24_to_indexed(HDC dst, int dx, int dy,
   return TRUE;
 }
 
+/* BitBlt between bitmaps of which one or both are finer than the game's
+ * pixels; all coordinates are real pixels. */
+static BOOL scaled_blt(HDC dst, int dx, int dy, int dw, int dh,
+                       HDC src, int sx, int sy, int sw, int sh, DWORD rop)
+{
+  int x, y;
+  if (dw <= 0 || dh <= 0 || sw <= 0 || sh <= 0)
+    return TRUE;
+  if (dw == sw && dh == sh && rop == SRCCOPY && !dst->has_excluded_clip &&
+      is_true_color_bitmap(dst->bitmap) && is_true_color_bitmap(src->bitmap)) {
+    /* The common case, the duel's back buffer to a window: whole rows. */
+    int left = dx, top = dy, right = dx + dw, bottom = dy + dh;
+    if (dst->has_clip) {
+      left = max(left, dst->clip.left);
+      top = max(top, dst->clip.top);
+      right = min(right, dst->clip.right);
+      bottom = min(bottom, dst->clip.bottom);
+    }
+    left = max(left, max(0, dx - sx));
+    top = max(top, max(0, dy - sy));
+    right = min(right, min(dst->bitmap->width, dx - sx + src->bitmap->width));
+    bottom = min(bottom, min(dst->bitmap->height, dy - sy + src->bitmap->height));
+    {
+      const int target_bytes = dst->bitmap->bits_per_pixel / 8;
+      const int source_bytes = src->bitmap->bits_per_pixel / 8;
+      for (y = top; y < bottom; ++y) {
+        unsigned char *target = pixel_at(dst->bitmap, left, y);
+        const unsigned char *source = pixel_at(src->bitmap, sx + left - dx, sy + y - dy);
+        if (!target || !source || right <= left)
+          continue;
+        if (target_bytes == source_bytes) {
+          memmove(target, source, (size_t)(right - left) * (size_t)target_bytes);
+          if (target_bytes == 4)
+            for (x = left; x < right; ++x)
+              target[(x - left) * 4 + 3] = 0xff;
+        } else {
+          for (x = left; x < right; ++x, target += target_bytes, source += source_bytes) {
+            target[0] = source[0];
+            target[1] = source[1];
+            target[2] = source[2];
+            if (target_bytes == 4)
+              target[3] = 0xff;
+          }
+        }
+      }
+    }
+    return TRUE;
+  }
+  for (y = 0; y < dh; ++y) {
+    const int target_y = dy + y;
+    const int source_y = sy + y * sh / dh;
+    if (target_y < 0 || target_y >= dst->bitmap->height)
+      continue;
+    for (x = 0; x < dw; ++x) {
+      const int target_x = dx + x;
+      COLORREF color;
+      if (target_x < 0 || target_x >= dst->bitmap->width || point_is_clipped_out(dst, target_x, target_y))
+        continue;
+      color = read_pixel_color(src, sx + x * sw / dw, source_y);
+      if (color != UINT32_MAX)
+        write_pixel_color(dst, target_x, target_y, color, rop);
+    }
+  }
+  return TRUE;
+}
+
 BOOL BitBlt(HDC dst, int dx, int dy, int width, int height, HDC src, int sx, int sy, DWORD rop)
 {
   int x, y;
   COLORREF *temp;
   if (!dst || !src || !dst->bitmap || !src->bitmap || width <= 0 || height <= 0)
     return FALSE;
+  if (dc_scale(dst) != 1 || dc_scale(src) != 1) {
+    const int ds = dc_scale(dst), ss = dc_scale(src);
+    return scaled_blt(dst, dx * ds, dy * ds, width * ds, height * ds,
+                      src, sx * ss, sy * ss, width * ss, height * ss, rop);
+  }
   if (dx < 0) { sx -= dx; width += dx; dx = 0; }
   if (dy < 0) { sy -= dy; height += dy; dy = 0; }
   if (sx < 0) { dx -= sx; width += sx; sx = 0; }
@@ -948,6 +1119,11 @@ BOOL StretchBlt(HDC dst, int dx, int dy, int dw, int dh, HDC src, int sx, int sy
   }
   if (!dst || !src || !dst->bitmap || !src->bitmap || dw <= 0 || dh <= 0 || sw <= 0 || sh <= 0)
     return FALSE;
+  /* Source coordinates are game pixels of the source bitmap. */
+  sx *= dc_scale(src);
+  sy *= dc_scale(src);
+  sw *= dc_scale(src);
+  sh *= dc_scale(src);
   if (rop == SRCCOPY && dst->bitmap->bits_per_pixel == 8 &&
       src->bitmap->bits_per_pixel == 24)
     return stretch_blt_bgr24_to_indexed(dst, dx, dy, dw, dh, src,
@@ -989,7 +1165,7 @@ BOOL StretchBlt(HDC dst, int dx, int dy, int dw, int dh, HDC src, int sx, int sy
 
 COLORREF GetPixel(HDC dc, int x, int y)
 {
-  return read_pixel_color(dc, x, y);
+  return read_pixel_color(dc, x * dc_scale(dc), y * dc_scale(dc));
 }
 
 COLORREF SetPixel(HDC dc, int x, int y, COLORREF color)
@@ -997,7 +1173,23 @@ COLORREF SetPixel(HDC dc, int x, int y, COLORREF color)
   return SetPixelV(dc, x, y, color) ? color : (COLORREF)-1;
 }
 
+static BOOL set_real_pixel(HDC dc, int x, int y, COLORREF color);
+
+/* A game pixel: all the real pixels it covers. */
 BOOL SetPixelV(HDC dc, int x, int y, COLORREF color)
+{
+  const int scale = dc_scale(dc);
+  int i, j;
+  BOOL result = TRUE;
+  if (scale == 1)
+    return set_real_pixel(dc, x, y, color);
+  for (j = 0; j < scale; ++j)
+    for (i = 0; i < scale; ++i)
+      result &= set_real_pixel(dc, x * scale + i, y * scale + j, color);
+  return result;
+}
+
+static BOOL set_real_pixel(HDC dc, int x, int y, COLORREF color)
 {
   unsigned char *pixel;
   if (!dc)
@@ -1094,7 +1286,7 @@ int FillRect(HDC dc, const RECT *rect, HBRUSH brush)
     COLORREF background = resolve_color(dc, dc->background_color);
     for (y = top; y < bottom; ++y)
       for (x = left; x < right; ++x) {
-        if (hatch_has_foreground(paint->hatch, x, y))
+        if (hatch_has_foreground(paint->hatch, x / dc_scale(dc), y / dc_scale(dc)))
           write_pixel_color(dc, x, y, foreground, SRCCOPY);
         else if (dc->background_mode == OPAQUE)
           write_pixel_color(dc, x, y, background, SRCCOPY);
@@ -1192,7 +1384,7 @@ BOOL Rectangle(HDC dc, int left, int top, int right, int bottom)
   pen = (PaintObject *)dc->pen;
   if (!pen || pen->is_null)
     return TRUE;
-  for (inset = 0; inset < pen->width && left + inset < right - inset &&
+  for (inset = 0; inset < pen->width * dc_scale(dc) && left + inset < right - inset &&
                    top + inset < bottom - inset; ++inset) {
     for (x = left + inset; x < right - inset; ++x) {
       write_pixel_color(dc, x, top + inset, pen->color, SRCCOPY);
@@ -1249,14 +1441,14 @@ BOOL Ellipse(HDC dc, int left, int top, int right, int bottom)
       for (x = left; x < right; ++x) {
         double dx = ((x + 0.5) - cx) / rx;
         if (dx * dx + dy * dy <= 1.0)
-          SetPixelV(dc, x, y, brush->color);
+          set_real_pixel(dc, x, y, brush->color);
       }
     }
   }
   if (!pen || !pen->is_null) {
     COLORREF color = pen ? pen->color : PALETTEINDEX(255);
     for (i = 0; i < 360; ++i)
-      SetPixelV(dc, (int)(cx + cos(i * 3.141592653589793 / 180.0) * (rx - 0.5)),
+      set_real_pixel(dc, (int)(cx + cos(i * 3.141592653589793 / 180.0) * (rx - 0.5)),
                 (int)(cy + sin(i * 3.141592653589793 / 180.0) * (ry - 0.5)),
                 color);
   }
@@ -1331,9 +1523,9 @@ BOOL RoundRect(HDC dc, int left, int top, int right, int bottom,
                    !point_in_round_rect(x + 0.5, y + 1.5, left, top, right,
                                         bottom, rx, ry);
         if (edge && pen && !pen->is_null)
-          SetPixelV(dc, x, y, pen->color);
+          set_real_pixel(dc, x, y, pen->color);
         else if (brush && !brush->is_null)
-          SetPixelV(dc, x, y, brush->color);
+          set_real_pixel(dc, x, y, brush->color);
       }
     }
   }
@@ -1478,6 +1670,10 @@ BOOL WINAPI AlphaBlend(HDC dst, int dx, int dy, int dw, int dh,
   dh = mapped_bottom - dy;
   if (dw <= 0 || dh <= 0)
     return FALSE;
+  sx *= dc_scale(src);
+  sy *= dc_scale(src);
+  sw *= dc_scale(src);
+  sh *= dc_scale(src);
 
   for (y = 0; y < dh; ++y) {
     for (x = 0; x < dw; ++x) {
@@ -1569,6 +1765,10 @@ int SelectClipRgn(HDC dc, void *handle)
   }
   if (region->header.kind != OBJECT_REGION) return 0;
   dc->clip = region->rect;
+  dc->clip.left *= dc_scale(dc);
+  dc->clip.top *= dc_scale(dc);
+  dc->clip.right *= dc_scale(dc);
+  dc->clip.bottom *= dc_scale(dc);
   dc->has_clip = 1;
   dc->has_excluded_clip = 0;
   return 1;
@@ -1700,7 +1900,7 @@ BOOL SetViewportExtEx(HDC dc, int x, int y, LPSIZE old)
 BOOL SetWindowOrgEx(HDC dc, int x, int y, LPPOINT old) { if (!dc) return FALSE; if (old) { old->x = dc->window_org_x; old->y = dc->window_org_y; } dc->window_org_x = x; dc->window_org_y = y; return TRUE; }
 BOOL SetViewportOrgEx(HDC dc, int x, int y, LPPOINT old) { if (!dc) return FALSE; if (old) { old->x = dc->viewport_org_x; old->y = dc->viewport_org_y; } dc->viewport_org_x = x; dc->viewport_org_y = y; return TRUE; }
 BOOL OffsetViewportOrgEx(HDC dc, int x, int y, LPPOINT old) { if (!dc) return FALSE; if (old) { old->x = dc->viewport_org_x; old->y = dc->viewport_org_y; } dc->viewport_org_x += x; dc->viewport_org_y += y; return TRUE; }
-BOOL LPtoDP(HDC dc, LPPOINT points, int count) { int i; if (!dc || !points) return FALSE; for (i = 0; i < count; ++i) { points[i].x = map_x(dc, points[i].x); points[i].y = map_y(dc, points[i].y); } return TRUE; }
+BOOL LPtoDP(HDC dc, LPPOINT points, int count) { int i; if (!dc || !points) return FALSE; for (i = 0; i < count; ++i) { points[i].x = map_x_game(dc, points[i].x); points[i].y = map_y_game(dc, points[i].y); } return TRUE; }
 BOOL DPtoLP(HDC dc, LPPOINT points, int count)
 {
   int i;
@@ -2285,10 +2485,15 @@ int SetDIBitsToDevice(HDC dc, int x, int y, DWORD width, DWORD height,
     int col;
     for (col = 0; col < (int)width; ++col) {
       const unsigned char *source = (const unsigned char *)bits + row * src_pitch;
+      const int scale = dc_scale(dc);
       if (source_bpp == 8 && dc->bitmap->bits_per_pixel == 8) {
-        unsigned char *target = pixel_at(dc->bitmap, x + col, y + row);
-        if (target)
-          *target = source[col];
+        int i, j;
+        for (j = 0; j < scale; ++j)
+          for (i = 0; i < scale; ++i) {
+            unsigned char *target = pixel_at(dc->bitmap, (x + col) * scale + i, (y + row) * scale + j);
+            if (target)
+              *target = source[col];
+          }
       } else {
         COLORREF color;
         if (source_bpp == 8) {
@@ -2310,7 +2515,12 @@ int SetDIBitsToDevice(HDC dc, int x, int y, DWORD width, DWORD height,
           const unsigned char *pixel = source + col * (source_bpp / 8);
           color = RGB(pixel[2], pixel[1], pixel[0]);
         }
-        write_pixel_color(dc, x + col, y + row, color, SRCCOPY);
+        {
+          int i, j;
+          for (j = 0; j < scale; ++j)
+            for (i = 0; i < scale; ++i)
+              write_pixel_color(dc, (x + col) * scale + i, (y + row) * scale + j, color, SRCCOPY);
+        }
       }
     }
   }
@@ -2487,9 +2697,9 @@ int GetDeviceCaps(HDC dc, int index)
   if (!dc || !dc->bitmap)
     return 0;
   if (index == HORZRES)
-    return dc->bitmap->width;
+    return dc->bitmap->width / dc_scale(dc);
   if (index == VERTRES)
-    return dc->bitmap->height;
+    return dc->bitmap->height / dc_scale(dc);
   return 0;
 }
 
@@ -2523,6 +2733,34 @@ HDC shandalar_create_screen_dc(int width, int height)
   return dc;
 }
 
+HDC shandalar_create_window_dc(int width, int height)
+{
+  BITMAPINFO info;
+  HDC dc;
+  void *bits;
+  if (g_window_scale == 1)
+    return shandalar_create_screen_dc(width, height);
+  dc = CreateCompatibleDC(NULL);
+  memset(&info, 0, sizeof(info));
+  info.bmiHeader.biWidth = width;
+  info.bmiHeader.biHeight = -height;
+  info.bmiHeader.biBitCount = 32;
+  SelectObject(dc, shandalar_create_scaled_dib_section(&info, &bits, g_window_scale));
+  dc->is_screen_dc = 1;
+  return dc;
+}
+
+BOOL shandalar_dc_pixel_size(HDC dc, int *width, int *height)
+{
+  if (!dc || !dc->bitmap)
+    return FALSE;
+  if (width)
+    *width = dc->bitmap->width;
+  if (height)
+    *height = dc->bitmap->height;
+  return TRUE;
+}
+
 void shandalar_destroy_screen_dc(HDC dc)
 {
   if (!dc)
@@ -2551,8 +2789,15 @@ BOOL shandalar_dc_blit_argb8888(HDC dc, const uint32_t *pixels,
   unsigned int palette_hash = 2166136261u;
   int x;
   int y;
+  int scale;
+  int source_width;
   if (!dc || !dc->bitmap || !pixels || pitch_bytes < width * 4)
     return FALSE;
+  /* Each game pixel covers scale x scale real ones. */
+  scale = dc_scale(dc);
+  source_width = width;
+  width *= scale;
+  height *= scale;
   if (width > dc->bitmap->width)
     width = dc->bitmap->width;
   if (height > dc->bitmap->height)
@@ -2577,9 +2822,9 @@ BOOL shandalar_dc_blit_argb8888(HDC dc, const uint32_t *pixels,
   }
   for (y = 0; y < height; ++y) {
     const uint32_t *source =
-        (const uint32_t *)((const unsigned char *)pixels + y * pitch_bytes);
+        (const uint32_t *)((const unsigned char *)pixels + y / scale * pitch_bytes);
     for (x = 0; x < width; ++x) {
-      uint32_t pixel = source[x];
+      uint32_t pixel = x / scale < source_width ? source[x / scale] : 0;
       unsigned int r = (pixel >> 16) & 0xff;
       unsigned int g = (pixel >> 8) & 0xff;
       unsigned int b = pixel & 0xff;

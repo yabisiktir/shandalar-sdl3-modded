@@ -18,6 +18,20 @@ typedef struct WindowTexture {
 } WindowTexture;
 
 static SDL_Renderer *g_renderer;
+
+/* The game draws in pixels at its own size, and a screen seldom has a whole
+ * multiple of them: smooth scaling blurs, nearest makes some pixels twice
+ * as wide as others. Pixel art scaling keeps the edges crisp and even.
+ * SHANDALAR_SCALE_MODE=nearest|linear|pixelart chooses. */
+SDL_ScaleMode shandalar_win32_picture_scale_mode(void)
+{
+  const char *mode = SDL_getenv("SHANDALAR_SCALE_MODE");
+  if (mode && SDL_strcasecmp(mode, "nearest") == 0)
+    return SDL_SCALEMODE_NEAREST;
+  if (mode && SDL_strcasecmp(mode, "linear") == 0)
+    return SDL_SCALEMODE_LINEAR;
+  return SDL_SCALEMODE_PIXELART;
+}
 static WindowTexture *g_textures;
 static WPARAM g_mouse_buttons;
 static HWND g_left_down_window; /* got the last button-down */
@@ -87,6 +101,8 @@ static SDL_Texture *update_window_texture(HWND window, int *out_width,
   WindowTexture *entry;
   int width;
   int height;
+  int pixel_width;
+  int pixel_height;
   uint64_t content_revision;
 
   if (!window || !IsWindowVisible(window) || is_parent_drawn_control(window) ||
@@ -99,15 +115,17 @@ static SDL_Texture *update_window_texture(HWND window, int *out_width,
   if (width <= 0 || height <= 0)
     return NULL;
   dc = shandalar_window_backing_dc(window);
-  if (!dc)
+  if (!dc || !shandalar_dc_pixel_size(dc, &pixel_width, &pixel_height))
     return NULL;
 
   UpdateWindow(window);
+  /* The window may have been made finer than its size: its real pixels. */
+  shandalar_dc_pixel_size(dc, &pixel_width, &pixel_height);
   content_revision = shandalar_window_content_revision(window);
   entry = find_texture(window);
   if (!entry)
     return NULL;
-  if (entry->texture && entry->width == width && entry->height == height &&
+  if (entry->texture && entry->width == pixel_width && entry->height == pixel_height &&
       entry->content_revision == content_revision) {
     if (out_width)
       *out_width = width;
@@ -115,24 +133,26 @@ static SDL_Texture *update_window_texture(HWND window, int *out_width,
       *out_height = height;
     return entry->texture;
   }
-  if (!entry->texture || entry->width != width || entry->height != height) {
+  if (!entry->texture || entry->width != pixel_width || entry->height != pixel_height) {
     SDL_DestroyTexture(entry->texture);
     free(entry->pixels);
     entry->texture = SDL_CreateTexture(g_renderer, SDL_PIXELFORMAT_ARGB8888,
                                        SDL_TEXTUREACCESS_STREAMING,
-                                       width, height);
-    entry->pixels = (uint32_t *)malloc((size_t)width * (size_t)height *
+                                       pixel_width, pixel_height);
+    if (entry->texture)
+      SDL_SetTextureScaleMode(entry->texture, shandalar_win32_picture_scale_mode());
+    entry->pixels = (uint32_t *)malloc((size_t)pixel_width * (size_t)pixel_height *
                                        sizeof(*entry->pixels));
-    entry->width = width;
-    entry->height = height;
+    entry->width = pixel_width;
+    entry->height = pixel_height;
   }
   if (!entry->texture || !entry->pixels)
     return NULL;
   if (!shandalar_dc_copy_rgba(dc, entry->pixels,
-                              width * (int)sizeof(*entry->pixels)))
+                              pixel_width * (int)sizeof(*entry->pixels)))
     return NULL;
   SDL_UpdateTexture(entry->texture, NULL, entry->pixels,
-                    width * (int)sizeof(*entry->pixels));
+                    pixel_width * (int)sizeof(*entry->pixels));
   entry->content_revision = content_revision;
   if (out_width)
     *out_width = width;
@@ -479,13 +499,21 @@ static int can_scroll(HWND window, int bar)
          GetScrollRange(window, bar, &minimum, &maximum) && maximum > minimum;
 }
 
+/* A screen drawn over the game (the settings) takes the mouse and fingers. */
+static int g_overlay_input;
+
+void shandalar_win32_set_overlay_input(int owns_input)
+{
+  g_overlay_input = owns_input;
+}
+
 TouchDragKind shandalar_win32_touch_drag_kind(float x, float y, float dx, float dy)
 {
   const int bar = SDL_fabsf(dx) > SDL_fabsf(dy) ? SB_HORZ : SB_VERT;
   POINT point = {(LONG)x, (LONG)y};
   HWND window = WindowFromPoint(point);
   HWND modal = shandalar_win32_active_dialog();
-  if (!window || window == GetDesktopWindow() || GetCapture() ||
+  if (g_overlay_input || !window || window == GetDesktopWindow() || GetCapture() ||
       shandalar_win32_active_popup(NULL, NULL, NULL) ||
       (modal && !is_descendant_or_self(window, modal)) ||
       shandalar_win32_is_builtin_control(window) ||
@@ -545,7 +573,8 @@ void shandalar_win32_touch_snap(float *x, float *y)
   HWND child;
   float snapped_x = *x;
   float snapped_y = *y;
-  if (!window || window == GetDesktopWindow() || shandalar_win32_active_popup(NULL, NULL, NULL))
+  if (g_overlay_input || !window || window == GetDesktopWindow() ||
+      shandalar_win32_active_popup(NULL, NULL, NULL))
     return; /* beside the picture */
   if (window_class_is(window, "STATIC") || is_group_box(window))
     window = GetParent(window);
@@ -614,6 +643,8 @@ int shandalar_win32_sdl_compositor_process_event(SDL_Renderer *renderer,
       g_mouse_buttons &= ~button;
     shandalar_win32_set_left_button((g_mouse_buttons & MK_LBUTTON) != 0);
   }
+  if (g_overlay_input)
+    return 1;
   if (continue_card_list_drag(event, screen))
     return 1;
   /*

@@ -987,6 +987,11 @@ void layout_duel_child_windows(HWND hwnd, int layout)
     client_width = rect.right;
     client_height = rect.bottom;
     preview_width = client_width / 4;
+#ifdef SHANDALAR_MOBILE
+    /* A screen wider than 16:9 (a phone's whole width) gives the extra room
+     * to the board, not to the card column. */
+    preview_width = min(preview_width, client_height * 16 / 9 / 4);
+#endif
     preview_height = client_height / 2;
     preview_left = rect.left;
     preview_top = rect.top + (client_height - preview_height) / 2;
@@ -3405,10 +3410,10 @@ LRESULT CALLBACK wndproc_MAGICGAME_MainClass(HWND hwnd, UINT msg, WPARAM wparam,
     g_display_color_depth = (int)wparam;
     EnterCriticalSection(&g_card_render_lock);
     checked_DeleteDC_DeleteObject(g_shared_offscreen_dc, g_shared_offscreen_bitmap);
-    if (CreateOffscreen32bppDibSection(GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN),
+    if (CreateOffscreenDibSectionScaled(GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN),
                                        &g_shared_offscreen_dc, &g_duel_backbuffer_bmi,
                                        &g_shared_offscreen_bitmap, &g_shared_offscreen_prev_object,
-                                       &g_shared_offscreen_bits) == 0)
+                                       &g_shared_offscreen_bits, SHANDALAR_WINDOW_SCALE) == 0)
     {
       MessageBoxA(hwnd, g_default_duel_prompt_text, gs_magic_the_gathering_title_00789460, MB_ICONEXCLAMATION);
       ShowWindow(hwnd, SW_HIDE);

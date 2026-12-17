@@ -1631,15 +1631,12 @@ LRESULT __stdcall wndproc_LifeClass_hook(HWND hwnd, UINT msg, WPARAM wparam, LPA
 
 int set_smallcard_size(int mainwindow_width)
 {
-  static int setting_smallcard_size = 0;
-  if (setting_smallcard_size == 0)	// unset
-	{
-	  read_settings();	// Since this function is usually called before the others that call read_settings() (pregame() and after_load_game())
-
-	  setting_smallcard_size = get_setting(SETTING_SMALLCARD_SIZE);
-	  if (setting_smallcard_size == 0)	// set to default
-		setting_smallcard_size = -8;
-	}
+  int setting_smallcard_size;
+  read_settings();	// Since this function is usually called before the others that call read_settings() (pregame() and after_load_game())
+  /* Read each time: the settings screen can change it during a duel. */
+  setting_smallcard_size = get_setting(SETTING_SMALLCARD_SIZE);
+  if (setting_smallcard_size == 0)	// set to default
+	setting_smallcard_size = -8;
 
   int sz = setting_smallcard_size;
   if (sz < 0)
