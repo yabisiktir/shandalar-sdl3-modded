@@ -75,12 +75,13 @@ static void choose_screen_size(int *width, int *height)
 
 /* Screens with far more pixels than the game get its windows drawn at twice
  * its pixels: text and cards as sharp as the screen, not stretched from the
- * game's size. iOS for now; SHANDALAR_GDI_SCALE=1 or 2 chooses anywhere. */
+ * game's size. Phones and tablets; SHANDALAR_GDI_SCALE=1 or 2 chooses
+ * anywhere. */
 static void choose_window_scale(SDL_Window *window, int height)
 {
   const char *setting = SDL_getenv("SHANDALAR_GDI_SCALE");
   int scale = 1;
-#ifdef SDL_PLATFORM_IOS
+#ifdef SHANDALAR_MOBILE
   int pixel_width = 0;
   int pixel_height = 0;
   if (window && SDL_GetWindowSizeInPixels(window, &pixel_width, &pixel_height) && height > 0 &&
