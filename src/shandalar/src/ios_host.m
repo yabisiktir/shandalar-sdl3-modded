@@ -318,6 +318,30 @@ bool shandalar_mobile_start_adventure(void)
   return true;
 }
 
+/* ---- Landscape ------------------------------------------------------------- */
+
+/* The game's view allows only landscape, but iOS turns an app that is
+ * already up (LiveContainer runs the game inside its own, portrait app) only
+ * when asked to. */
+static void request_landscape(UIViewController *controller)
+{
+  if (getenv("SHANDALAR_ORIENTATIONS"))
+    return;
+  if (@available(iOS 16.0, *)) {
+    for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
+      if (![scene isKindOfClass:UIWindowScene.class])
+        continue;
+      UIWindowSceneGeometryPreferencesIOS *landscape = [[UIWindowSceneGeometryPreferencesIOS alloc]
+          initWithInterfaceOrientations:UIInterfaceOrientationMaskLandscape];
+      [(UIWindowScene *)scene requestGeometryUpdateWithPreferences:landscape
+                                                     errorHandler:^(NSError *error) {
+                                                       SDL_Log("landscape: %s", error.localizedDescription.UTF8String);
+                                                     }];
+    }
+    [controller setNeedsUpdateOfSupportedInterfaceOrientations];
+  }
+}
+
 /* ---- Zoom, and Escape ------------------------------------------------------ */
 
 /* Two fingers zoom and move the game's view. iOS hands the game's view its
@@ -327,9 +351,53 @@ bool shandalar_mobile_start_adventure(void)
 @property(nonatomic) CGFloat scale;
 @property(nonatomic) CGPoint offset; /* where the view's top left corner is */
 @property(nonatomic, weak) UIPanGestureRecognizer *edge;
+- (void)fit;
 @end
 
 @implementation ShandalarZoom
+/* A new size (the screen turned): the old zoom would put the game elsewhere. */
+/* The game's view fills its window. iOS does not always see to that: an app
+ * started in portrait and turned (LiveContainer is portrait) keeps a portrait
+ * view in a landscape window, and a zoomed view gets sized with the zoom on.
+ * Either way the game showed in a corner, the rest black. */
+- (void)fit
+{
+  static BOOL fitting;
+  UIView *view = self.view;
+  UIWindow *window = view.window;
+  if (fitting || !window)
+    return;
+  if (CGAffineTransformIsIdentity(view.transform) && CGRectEqualToRect(view.frame, window.bounds))
+    return;
+  if (getenv("SHANDALAR_TOUCH_LOG"))
+    SDL_Log("view: %.0fx%.0f fitted to its window, %.0fx%.0f", view.bounds.size.width,
+            view.bounds.size.height, window.bounds.size.width, window.bounds.size.height);
+  fitting = YES;
+  self.scale = 1;
+  self.offset = CGPointZero;
+  view.transform = CGAffineTransformIdentity;
+  view.frame = window.bounds;
+  [view setNeedsLayout];
+  [view layoutIfNeeded];
+  fitting = NO;
+}
+
+- (void)observeValueForKeyPath:(NSString *)path
+                      ofObject:(id)object
+                        change:(NSDictionary *)change
+                       context:(void *)context
+{
+  (void)path;
+  (void)object;
+  (void)context;
+  CGRect before = [change[NSKeyValueChangeOldKey] CGRectValue];
+  CGRect after = [change[NSKeyValueChangeNewKey] CGRectValue];
+  if (CGSizeEqualToSize(before.size, after.size))
+    return;
+  /* After UIKit's own layout for the new size. */
+  dispatch_async(dispatch_get_main_queue(), ^{ [self fit]; });
+}
+
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)first
     shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)second
 {
@@ -418,6 +486,24 @@ void shandalar_mobile_window_ready(SDL_Window *window)
     return;
   g_zoom = [ShandalarZoom new];
   g_zoom.view = view;
+  [view.layer addObserver:g_zoom
+               forKeyPath:@"bounds"
+                  options:NSKeyValueObservingOptionOld | NSKeyValueObservingOptionNew
+                  context:NULL];
+  [ui.layer addObserver:g_zoom
+             forKeyPath:@"bounds"
+                options:NSKeyValueObservingOptionOld | NSKeyValueObservingOptionNew
+                context:NULL];
+  dispatch_async(dispatch_get_main_queue(), ^{ [g_zoom fit]; });
+  request_landscape(ui.rootViewController);
+  UIViewController *root = ui.rootViewController;
+  [NSNotificationCenter.defaultCenter addObserverForName:UISceneDidActivateNotification
+                                                  object:nil
+                                                   queue:NSOperationQueue.mainQueue
+                                              usingBlock:^(NSNotification *note) {
+                                                (void)note;
+                                                request_landscape(root);
+                                              }];
   g_zoom.scale = 1;
   ui.backgroundColor = UIColor.blackColor;
   UIPinchGestureRecognizer *pinch = [[UIPinchGestureRecognizer alloc] initWithTarget:g_zoom
@@ -493,6 +579,43 @@ static void keep_out_of_backups(NSString *folder)
   [[NSURL fileURLWithPath:folder] setResourceValue:@YES forKey:NSURLIsExcludedFromBackupKey error:nil];
 }
 
+/* What the player made or changed in the old game folder (decks, edited
+ * files) goes along into the new one: files the new one lacks, and files
+ * changed since the old one was installed. */
+static void keep_player_files(NSString *old, NSString *game)
+{
+  NSFileManager *files = NSFileManager.defaultManager;
+  NSDate *installed = [files attributesOfItemAtPath:[old stringByAppendingPathComponent:@".bundle-version"]
+                                              error:nil]
+                          .fileModificationDate;
+  NSDirectoryEnumerator *walk = [files enumeratorAtPath:old];
+  NSUInteger kept = 0;
+  for (NSString *path in walk) {
+    if (![walk.fileAttributes.fileType isEqualToString:NSFileTypeRegular] ||
+        [path.lastPathComponent isEqualToString:@".bundle-version"])
+      continue;
+    NSString *from = [old stringByAppendingPathComponent:path];
+    NSString *to = [game stringByAppendingPathComponent:path];
+    BOOL exists = [files fileExistsAtPath:to];
+    if (exists) {
+      /* Without the date of the old install, the new data wins. */
+      if (!installed ||
+          [walk.fileAttributes.fileModificationDate timeIntervalSinceDate:installed] <= 2.0)
+        continue;
+      [files removeItemAtPath:to error:nil];
+    }
+    [files createDirectoryAtPath:to.stringByDeletingLastPathComponent
+        withIntermediateDirectories:YES
+                         attributes:nil
+                              error:nil];
+    if ([files moveItemAtPath:from toPath:to error:nil])
+      ++kept;
+  }
+  if (kept)
+    NSLog(@"Magic Duel: kept %lu of the player's files from the old game data",
+          (unsigned long)kept);
+}
+
 /* Moves "from" into place as the game's folder. */
 static BOOL install(NSString *from)
 {
@@ -503,6 +626,7 @@ static BOOL install(NSString *from)
   if (![files moveItemAtPath:game toPath:old error:nil] ||
       ![files moveItemAtPath:from toPath:game error:nil])
     return NO;
+  keep_player_files(old, game);
   [files removeItemAtPath:old error:nil];
   keep_out_of_backups(game);
   return YES;
@@ -815,7 +939,11 @@ int shandalar_ios_main(int argc, char **argv, int (*game)(int, char **))
   if (version)
     setenv("SHANDALAR_VERSION", version.UTF8String, 1);
   /* A landscape game. */
-  SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
+  /* SHANDALAR_ORIENTATIONS: to try others, as hosts like LiveContainer may. */
+  SDL_SetHint(SDL_HINT_ORIENTATIONS,
+              getenv("SHANDALAR_ORIENTATIONS") ? getenv("SHANDALAR_ORIENTATIONS")
+                                               : "LandscapeLeft LandscapeRight");
+  request_landscape(nil);
   shandalar_ios_offer_reports();
   folder = prepare_game_folder();
   if (!folder)

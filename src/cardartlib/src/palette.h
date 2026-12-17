@@ -18,6 +18,14 @@ BOOL DrawBitmapSubrectToRect(HDC dst_dc, const RECT *dst_rect, HBITMAP bitmap, i
                              int src_width, int src_height);
 BOOL CreateOffscreen32bppDibSection(int width, int height, HDC *out_dc, BITMAPINFO *bmi_optional,
                                     HBITMAP *out_bitmap, HGDIOBJ *out_prev_object, void **out_bits);
+#ifdef _WIN32
+#define SHANDALAR_WINDOW_SCALE 1
+#else
+#define SHANDALAR_WINDOW_SCALE shandalar_gdi_window_scale()
+#endif
+BOOL CreateOffscreenDibSectionScaled(int width, int height, HDC *out_dc, BITMAPINFO *bmi_optional,
+                                     HBITMAP *out_bitmap, HGDIOBJ *out_prev_object, void **out_bits,
+                                     int scale);
 BOOL SetupDuelPalette(void);
 COLORREF GetPaletteColor(int index);
 void DestroyCardArtPalette(void);

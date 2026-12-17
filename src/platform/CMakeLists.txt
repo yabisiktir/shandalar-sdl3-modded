@@ -19,6 +19,7 @@ add_library(shandalar_platform STATIC
   winuser_sdl_compositor.c
   winreg_compat.c
   winscroll_compat.c
+  user_settings.c
 )
 
 if(SHANDALAR_BUILD_SHANDALAR)

@@ -23,7 +23,9 @@
 #include "mobile_host.h"
 #include "game_report.h"
 #define SDL_PollEvent shandalar_mobile_poll_event
-#define GAME_WINDOW_FLAGS (SDL_WINDOW_RESIZABLE | SDL_WINDOW_FULLSCREEN)
+/* All the screen's pixels: without HIGH_PIXEL_DENSITY iOS draws at a third
+ * of them and stretches that. */
+#define GAME_WINDOW_FLAGS (SDL_WINDOW_RESIZABLE | SDL_WINDOW_FULLSCREEN | SDL_WINDOW_HIGH_PIXEL_DENSITY)
 #else
 #define GAME_WINDOW_FLAGS SDL_WINDOW_RESIZABLE
 #endif
@@ -575,7 +577,7 @@ static int ensure_framebuffer(int width, int height)
     g_texture_height = 0;
     return 0;
   }
-  SDL_SetTextureScaleMode(g_texture, SDL_SCALEMODE_NEAREST);
+  SDL_SetTextureScaleMode(g_texture, shandalar_win32_picture_scale_mode());
   g_rgba = (uint32_t *)SDL_malloc((size_t)width * (size_t)height * sizeof(uint32_t));
   if (!g_rgba)
   {

@@ -494,6 +494,19 @@ void LeaveCriticalSection(CRITICAL_SECTION *section);
 
 void shandalar_set_screen_dc(HDC dc);
 HDC shandalar_create_screen_dc(int width, int height);
+/* Window contents and the bitmaps drawn for them can be kept at a multiple
+ * of the game's pixels, so text and cards are drawn as sharp as the screen
+ * is. Everything the game sees stays in its own pixels. 1 (the default)
+ * changes nothing. */
+void shandalar_gdi_set_window_scale(int scale);
+int shandalar_gdi_window_scale(void);
+HDC shandalar_create_window_dc(int width, int height);
+/* A DIB section of width x height game pixels, stored at `scale`: its bits
+ * hold width*scale x height*scale pixels. */
+HBITMAP shandalar_create_scaled_dib_section(const BITMAPINFO *info, void **bits, int scale);
+int shandalar_bitmap_scale(HBITMAP bitmap);
+/* The DC's bitmap in real pixels, for shandalar_dc_copy_rgba. */
+BOOL shandalar_dc_pixel_size(HDC dc, int *width, int *height);
 void shandalar_destroy_screen_dc(HDC dc);
 void shandalar_dc_set_device_origin(HDC dc, int x, int y);
 const void *shandalar_dc_pixels(HDC dc, int *pitch);

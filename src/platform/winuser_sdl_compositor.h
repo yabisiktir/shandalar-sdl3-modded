@@ -36,6 +36,10 @@ SDL_Texture *shandalar_win32_sdl_compositor_control_texture(HWND window,
 void shandalar_win32_sdl_compositor_forget_window(HWND window);
 int shandalar_win32_is_builtin_control(HWND window);
 void shandalar_win32_sdl_compositor_shutdown(void);
+/* How the game's pictures are stretched to the screen. */
+SDL_ScaleMode shandalar_win32_picture_scale_mode(void);
+/* While set, the game gets no mouse or touch input. */
+void shandalar_win32_set_overlay_input(int owns_input);
 
 /* ---- Fingers (Android) ---- Points are on the virtual screen. */
 

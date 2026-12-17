@@ -257,6 +257,16 @@ void ApplyCardArtPaletteToDc(HDC hdc)
 BOOL CreateOffscreen32bppDibSection(int width, int height, HDC *out_dc, BITMAPINFO *bmi_optional,
                                     HBITMAP *out_bitmap, HGDIOBJ *out_prev_object, void **out_bits)
 {
+  return CreateOffscreenDibSectionScaled(width, height, out_dc, bmi_optional, out_bitmap,
+                                         out_prev_object, out_bits, 1);
+}
+
+/* The same, kept at `scale` real pixels per game pixel (gdi_compat.h): the
+ * duel's back buffer, so that the windows drawn from it stay as fine. */
+BOOL CreateOffscreenDibSectionScaled(int width, int height, HDC *out_dc, BITMAPINFO *bmi_optional,
+                                     HBITMAP *out_bitmap, HGDIOBJ *out_prev_object, void **out_bits,
+                                     int scale)
+{
   // Stack layout won't behave
   HBITMAP bitmap;
   HDC screen_dc;
@@ -286,7 +296,13 @@ BOOL CreateOffscreen32bppDibSection(int width, int height, HDC *out_dc, BITMAPIN
     {
       InitBitmapInfo24bppTopDown(bmi_optional, width, height);
       bmi.bmiHeader.biBitCount = 0x20;
+#ifndef _WIN32
+      if (scale > 1)
+        bitmap = shandalar_create_scaled_dib_section(bmi_optional, &bits, scale);
+      else
+#endif
       bitmap = CreateDIBSection(screen_dc, bmi_optional, 0, &bits, (HANDLE)0x0, 0);
+      (void)scale;
       prev_object = SelectObject(memory_dc, bitmap);
       ApplyCardArtPaletteToDc(memory_dc);
     }

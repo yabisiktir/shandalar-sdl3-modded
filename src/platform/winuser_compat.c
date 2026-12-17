@@ -355,7 +355,7 @@ HWND CreateWindowExA(DWORD ex_style, LPCSTR class_name, LPCSTR window_name,
   window->extra_size = registered->value.cbWndExtra > 0 ? (size_t)registered->value.cbWndExtra : 0;
   if (window->extra_size)
     window->extra = (unsigned char *)calloc(1, window->extra_size);
-  window->backing_dc = shandalar_create_screen_dc(window->width > 0 ? window->width : 1,
+  window->backing_dc = shandalar_create_window_dc(window->width > 0 ? window->width : 1,
                                                    window->height > 0 ? window->height : 1);
   if (!window->text || (window->extra_size && !window->extra) || !window->backing_dc) {
     shandalar_destroy_screen_dc(window->backing_dc);
@@ -1068,7 +1068,7 @@ BOOL SetWindowPos(HWND window, HWND insert_after, int x, int y, int width, int h
     window->height = height > 0 ? height : 0;
     if (window->width != old_width || window->height != old_height) {
       shandalar_destroy_screen_dc(window->backing_dc);
-      window->backing_dc = shandalar_create_screen_dc(window->width > 0 ? window->width : 1,
+      window->backing_dc = shandalar_create_window_dc(window->width > 0 ? window->width : 1,
                                                        window->height > 0 ? window->height : 1);
       SendMessageA(window, WM_SIZE, 0, MAKELPARAM(window->width, window->height));
       InvalidateRect(window, NULL, TRUE);
