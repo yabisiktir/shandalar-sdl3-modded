@@ -53,6 +53,8 @@ def game_files(root, extra):
             path = Path(folder) / name
             known = (path.suffix.lower() in EXTENSIONS if path.suffix else
                      (relative / name).as_posix().lower().startswith(NO_EXTENSION))
+            # The Scryfall index, without which no card art is downloaded.
+            known = known or name.lower() == "printings.bin"
             if (name.startswith(".") or not known
                     or name.lower() in PERSONAL_FILES or path.is_symlink()):
                 continue
