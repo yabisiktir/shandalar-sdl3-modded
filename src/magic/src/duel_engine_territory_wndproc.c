@@ -39,6 +39,7 @@ int copy_cached_exile_cards_and_get_count(void *cards, int player);
 card_id_t get_displayed_card_id(int player, int card);
 unsigned int get_displayed_card_ui_flags(int player, int card);
 void get_displayed_card_attachment(int *player_and_card, int player, int card);
+int displayed_card_is_attachment(int player, int card, int card_id);
 int find_battlefield_card_window(HWND hwnd, int *player_and_card, int *unused, HWND *child_hwnd);
 int get_battlefield_card_stagger_offset(HWND hwnd);
 void reset_battlefield_layout_positions(HWND hwnd);
@@ -791,9 +792,7 @@ LRESULT CALLBACK wndproc_MAGICGAME_TerritoryClass(HWND hwnd, UINT msg, WPARAM wp
       displayed_card_id = get_displayed_card_id(displayed_player_and_card[0], displayed_player_and_card[1]);
       get_displayed_card_attachment(attached_player_and_card, displayed_player_and_card[0], displayed_player_and_card[1]);
       if ((get_displayed_card_ui_flags(displayed_player_and_card[0], displayed_player_and_card[1]) & 0x10) != 0 &&
-          (displayed_card_id >= g_damage_display_internal_card_id ||
-           (global_raw_cards_storage[displayed_card_id].card_type == 2 &&
-            global_raw_cards_storage[displayed_card_id].subtype != 0xd3)))
+          displayed_card_is_attachment(displayed_player_and_card[0], displayed_player_and_card[1], displayed_card_id))
       {
         if (find_battlefield_card_window(hwnd, attached_player_and_card, NULL, &attached_window_400) != 0)
         {

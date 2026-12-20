@@ -106,6 +106,8 @@ void shandalar_settings_ui_install(void);
 void shandalar_settings_duel_ended(void);
 extern void (*g_duel_screen_hook)(int in_duel);
 extern BITMAPINFO g_duel_backbuffer_bmi;
+extern int g_duel_network_flags;
+int manalinkeh_debug_menu_wanted(void);
 void checked_DeleteDC_DeleteObject(HDC dc, HGDIOBJ obj);
 
 static int g_menu_width;      /* the menus' screen width */
@@ -158,6 +160,9 @@ void shandalar_host_apply_duel_screen(void)
 static void duel_screen_hook(int in_duel)
 {
   if (in_duel) {
+    /* Manalink's debug menu: phones have no F12 to turn it on with. */
+    if ((g_duel_network_flags & 2) == 0 && manalinkeh_debug_menu_wanted())
+      g_duel_cheats_state = 1;
     choose_wide_duel_width(g_menu_width, global_screen_height);
     set_screen_width(wide_duel_wanted() ? g_wide_duel_width : g_menu_width);
   } else {
@@ -282,6 +287,8 @@ int magic_shell_port_main(HINSTANCE instance, int show, int argc, char **argv)
   /* Manalink's Magic.exe draws cards in play with ManalinkEh: counters of
    * every kind (charge, loyalty, ...) and its other card overlays. */
   g_duel_manalink_card_drawing = 1;
+  /* Manalink's start of game and its config.txt options. */
+  g_duel_manalink_rules = 1;
   /* Manalink's deck lists offer every deck whose cards are coded, not only
    * decks made of the original game's first 1024 cards. */
   g_drm_database_cards_available = 1;

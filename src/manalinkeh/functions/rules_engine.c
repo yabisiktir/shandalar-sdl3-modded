@@ -334,6 +334,33 @@ void manalinkeh_apply_setting_line(const char *line)
   parse_setting_line(line);
 }
 
+/* "Debug" in config.txt or on the settings screen asks for the duel's debug
+ * menu; challenge mode turns it off. */
+int manalinkeh_debug_menu_wanted(void)
+{
+  read_settings();
+  return settings[SETTING_DEBUG] && !settings[SETTING_CHALLENGE_MODE] && !get_challenge();
+}
+
+/* Options Magic Duel's engine asks for (see g_duel_manalink_rules). */
+int manalinkeh_option_quick_start(void)
+{
+  read_settings();
+  return get_setting(SETTING_QUICK_START);
+}
+
+int manalinkeh_option_hand_size(void)
+{
+  read_settings();
+  return get_setting(SETTING_HAND_SIZE);
+}
+
+int manalinkeh_option_opponent_skill(void)
+{
+  read_settings();
+  return get_setting(SETTING_OPPONENT_SKILL);
+}
+
 /* After the settings screen changed something: read everything again, as at
  * the start. Only between duels; a duel adjusts some settings for itself. */
 void manalinkeh_reload_settings(void)
@@ -3047,6 +3074,12 @@ void game_startup(void){
 		re_infos |= REF_TRAP_CONDITIONS;
 	}
 	vanguard_check();
+
+	// These options act through the Rules Engine card, which the decks alone may not call for.
+	if( get_setting(SETTING_AUTO_MILL) || get_setting(SETTING_CRIPPLE_AI) || get_setting(SETTING_CHECK_DECK_LEGALITY) ||
+		get_setting(SETTING_UNLIMITED_MANA) || get_setting(SETTING_AUTO_HASTE) || get_setting(SETTING_VERIFY_HAND_COUNT) ){
+		re_infos |= REF_LEYLINES;
+	}
 
 	if (get_setting(SETTING_RULES_ENGINE) == 0){
 		return;

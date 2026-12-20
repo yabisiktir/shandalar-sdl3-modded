@@ -119,6 +119,10 @@ DUEL_ENGINE_EXTERN int g_duel_manalink_debug_menu;
  * Manalink's Magic.exe does (counters of every kind, Manalink's overlays). */
 DUEL_ENGINE_EXTERN int g_duel_manalink_card_drawing;
 
+/* Set by Magic Duel: run the start-of-game steps and follow the options that
+ * Manalink's Magic.exe hands to ManalinkEh (manalinkeh/ManalinkEh.asm). */
+DUEL_ENGINE_EXTERN int g_duel_manalink_rules;
+
 // GLOBAL: MAGIC 0x007a7d20
 // GLOBAL: SHANDALAR 0x007beab0
 DUEL_ENGINE_EXTERN int g_duel_surface_reset_state;

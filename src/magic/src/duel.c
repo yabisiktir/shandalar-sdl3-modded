@@ -78,6 +78,11 @@ int main_phase(unsigned int player, int phase_mode, int *phase_value);
 int discard_phase(unsigned int player, int phase_mode);
 void cleanup_phase(unsigned int player);
 int restore_duel_turn_resume_state(void);
+void manalinkeh_pregame(void);
+void manalinkeh_game_startup(void);
+int manalinkeh_option_quick_start(void);
+int manalinkeh_option_opponent_skill(void);
+
 int upkeep_phase(unsigned int player);
 int end_turn_phase(unsigned int player);
 int ai_decision_phase(unsigned int player, int *next_state, int *phase_mode, int *phase_value);
@@ -1606,8 +1611,11 @@ int ai_decision_phase(unsigned int player, int *next_state, int *phase_mode, int
     g_ai_search_force_pass = 0;
     *phase_value = g_ai_search_force_pass;
     g_recorded_action_cursor = *phase_value;
+    /* Manalink's AI searches as long as "OpponentSkill" says. */
+    const int search_skill = g_duel_manalink_rules ? manalinkeh_option_opponent_skill()
+                                                 : (int)g_shandalar_difficulty;
     if ((g_ai_search_time_limit / 2 < get_ai_search_elapsed_time()) &&
-        ((((g_shandalar_difficulty + 1) * 5) * 5 <= g_ai_search_try_count) ||
+        ((((search_skill + 1) * 5) * 5 <= g_ai_search_try_count) ||
          (((g_ai_search_flags & 4) == 0 ? 0xc8 : 0x32) < get_ai_search_elapsed_time())) &&
         ((g_reveal_all_world_info == 0) || (g_ai_search_try_count > 0x32)))
     {
@@ -2568,16 +2576,22 @@ int play_duel(int player, int creature_type)
           global_library[loop_player][loop_5c] = -1;
         }
       }
-      run_duel_coin_flip_dialogs(&starting_player,
-                                 &mulligan_accepted,
-                                 starting_player,
-                                 random_starting_player,
-                                 global_ante_cards[1][0],
-                                 global_ante_cards[0][0],
-                                 ante_info,
-                                 ante_result,
-                                 redraw_result,
-                                 &shandalar_deck_minimums[5]);
+      mulligan_accepted = 0;
+      shandalar_deck_minimums[5] = 0;
+      /* Manalink's "QuickStart": no coin toss, play or draw, or mulligan. */
+      if (!g_duel_manalink_rules || !manalinkeh_option_quick_start())
+      {
+        run_duel_coin_flip_dialogs(&starting_player,
+                                   &mulligan_accepted,
+                                   starting_player,
+                                   random_starting_player,
+                                   global_ante_cards[1][0],
+                                   global_ante_cards[0][0],
+                                   ante_info,
+                                   ante_result,
+                                   redraw_result,
+                                   &shandalar_deck_minimums[5]);
+      }
       if (mulligan_accepted != 0)
       {
         perform_player_mulligan(0, g_selected_wizard_color);
@@ -2705,6 +2719,13 @@ idk:
   {
     g_first_turn_draw_pending = 1;
     next_player = starting_player;
+    if (g_duel_manalink_rules)
+    {
+      /* A new game, hands dealt: avatars, companions and the settings, then
+       * the Rules Engine card, as Manalink does before the first turn. */
+      manalinkeh_pregame();
+      manalinkeh_game_startup();
+    }
   }
 
 #ifndef SHANDALAR

@@ -11,6 +11,8 @@
 #include "magic/src/global_strings.h"
 #include "magic/src/shared_startup.h"
 
+int manalinkeh_option_hand_size(void);
+
 extern int g_showlist_smallcard_width;
 extern int g_showlist_smallcard_height;
 extern int g_duel_selected_card_window;
@@ -234,6 +236,8 @@ void resize_duel_hand_window(HWND hwnd)
   int card_step;
 
   max_visible_cards = 8;
+  if (g_duel_manalink_rules && manalinkeh_option_hand_size() > 0)
+    max_visible_cards = manalinkeh_option_hand_size(); /* "HandSize" */
   card_step = g_duel_selected_card_window;
 #ifdef SHANDALAR_MOBILE
   /* Show enough of each card to put a finger on it. */
@@ -250,6 +254,14 @@ void resize_duel_hand_window(HWND hwnd)
   calculate_hand_art_offsets(g_showlist_smallcard_width, g_showlist_smallcard_height,
                              art_width, art_title_height, art_side_width, art_bottom_height,
                              &title_height, &bottom_margin, &side_margin, &edge_width);
+  if (max_visible_cards > 8 && card_step > 0)
+  {
+    /* More than usual only as far as the screen has room. */
+    const int fit = (GetSystemMetrics(SM_CYSCREEN) - bottom_margin - title_height -
+                     g_showlist_smallcard_height) / card_step + 1;
+    if (max_visible_cards > fit)
+      max_visible_cards = fit > 8 ? fit : 8;
+  }
 
   if (g_duel_full_card_window_hwnd == hwnd ||
       (g_duel_life_window_hwnd == hwnd && g_duel_surface_reset_state != 0))

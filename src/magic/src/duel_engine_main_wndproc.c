@@ -43,6 +43,7 @@ extern int g_showlist_smallcard_width;
 extern int g_showlist_smallcard_height;
 extern int global_available_slots;
 extern card_ptr_t global_raw_cards_storage[];
+int displayed_card_is_attachment(int player, int card, int card_id);
 extern CRITICAL_SECTION g_card_render_lock;
 void checked_DeleteDC_DeleteObject(HDC dc, HGDIOBJ obj);
 void set_duel_prompt_context(HWND hwnd, char *prompt, unsigned int mode);
@@ -412,16 +413,12 @@ void notify_duel_action(int player, unsigned int value)
               SendMessageA(g_duel_full_card_window_hwnd, 0x40b, (WPARAM)action_player_and_card, 0);
               SendMessageA(g_duel_life_window_hwnd, 0x40b, (WPARAM)action_player_and_card, 0);
               if (((card_flags & 0x10) != 0) &&
-                  ((g_damage_display_internal_card_id <= card_id ||
-                    ((global_raw_cards_storage[card_id].card_type == 2 &&
-                      (global_raw_cards_storage[card_id].subtype != 0xd3))))))
+                  displayed_card_is_attachment(player_index, card_index, card_id))
               {
                 get_displayed_card_attachment(attached_player_and_card, player_index, card_index);
                 while (((get_displayed_card_ui_flags(attached_player_and_card[0], attached_player_and_card[1]) & 0x10) != 0 &&
                         ((card_id = get_displayed_card_id(attached_player_and_card[0], attached_player_and_card[1])) != -1)) &&
-                       (g_damage_display_internal_card_id <= card_id ||
-                        ((global_raw_cards_storage[card_id].card_type == 2 &&
-                          (global_raw_cards_storage[card_id].subtype != 0xd3)))))
+                       displayed_card_is_attachment(attached_player_and_card[0], attached_player_and_card[1], card_id))
                 {
                   get_displayed_card_attachment(attached_player_and_card, attached_player_and_card[0], attached_player_and_card[1]);
                 }
@@ -624,6 +621,18 @@ unsigned int get_displayed_card_ui_flags(int player, int card)
   }
   LeaveCriticalSection(&g_duel_render_lock);
   return result;
+}
+
+int manalinkeh_is_displayed_as_attached(int player, int card);
+
+/* Whether a card is drawn on the one it points at: an aura or a damage mark.
+ * Manalink's Magic.exe asks ManalinkEh, which adds equipment. */
+int displayed_card_is_attachment(int player, int card, int card_id)
+{
+  return g_damage_display_internal_card_id <= card_id ||
+         (global_raw_cards_storage[card_id].card_type == 2 &&
+          global_raw_cards_storage[card_id].subtype != 0xd3) ||
+         (g_duel_manalink_rules && manalinkeh_is_displayed_as_attached(player, card));
 }
 
 // FUNCTION: MAGIC 0x00448bc6
