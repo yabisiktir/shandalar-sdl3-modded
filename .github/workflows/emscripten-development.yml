@@ -14,6 +14,9 @@ jobs:
   build:
     name: shandalar
     runs-on: ubuntu-latest
+    env:
+      # Forks don't have the R2 secrets; build there, but skip the upload.
+      HAS_R2: ${{ secrets.R2_ACCOUNT_ID != '' }}
 
     steps:
       - uses: actions/checkout@v7
@@ -63,6 +66,7 @@ jobs:
           echo "directory=${directory}" >> "${GITHUB_OUTPUT}"
 
       - name: Upload to Cloudflare R2
+        if: env.HAS_R2 == 'true'
         uses: ryand56/r2-upload-action@latest
         with:
           r2-account-id: ${{ secrets.R2_ACCOUNT_ID }}
