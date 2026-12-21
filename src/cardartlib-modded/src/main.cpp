@@ -230,12 +230,21 @@ int LoadBigArt(int id, int version, LONG width, int height) {
 		LeaveCriticalSection(&crit);
 		return 0;
 	}
-	if (const Crop *crop = lookup_crop(id, version, path)) {
+	const Crop *crop = lookup_crop(id, version, path);
+	if (crop) {
 		int result = request_crop(*crop);
+#ifndef __EMSCRIPTEN__
+		// Not here yet, or no connection: show the game's own picture until it is.
+		if (result > 0) {
+			LeaveCriticalSection(&crit);
+			return 1;
+		}
+#else
 		LeaveCriticalSection(&crit);
 		return result > 0;
+#endif
 	}
-	if (CardArtHidden(id) || (main_slots.count(id) && !shandalar_mod_contains(path.c_str()))) {
+	if (!crop && (CardArtHidden(id) || (main_slots.count(id) && !shandalar_mod_contains(path.c_str())))) {
 		LeaveCriticalSection(&crit);
 		return 0;
 	}
