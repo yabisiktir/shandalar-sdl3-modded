@@ -377,6 +377,40 @@ static int validate_deckbuilder_data_stub(void)
   return 1;
 }
 
+/* A new profile's face is "0001", which this game's PlayFace folder (named
+ * faces) does not have, so a new player had no picture in duels. Use the
+ * first face there is, when the profile's own is missing. */
+static void use_existing_playface(screen_name_file_t *profile)
+{
+  char path[0x105 + 16];
+  char previous_directory[264];
+  WIN32_FIND_DATAA find_data;
+  HANDLE find_handle;
+  FILE *face;
+
+  sprintf(path, "PlayFace\\%s.PIC", profile->playface_name);
+  face = fopen(path, "rb");
+  if (face != NULL)
+  {
+    fclose(face);
+    return;
+  }
+  GetCurrentDirectoryA(0x104, previous_directory);
+  SetCurrentDirectoryA(global_base_directory);
+  find_handle = FindFirstFileA("PlayFace\\*.pic", &find_data);
+  if (find_handle != INVALID_HANDLE_VALUE)
+  {
+    size_t length = strlen(find_data.cFileName);
+    if (length > 4 && length - 4 < sizeof(profile->playface_name))
+    {
+      memcpy(profile->playface_name, find_data.cFileName, length - 4);
+      profile->playface_name[length - 4] = '\0';
+    }
+    FindClose(find_handle);
+  }
+  SetCurrentDirectoryA(previous_directory);
+}
+
 // FUNCTION: MAGIC 0x0048fcb5
 void load_active_screen_name_profile(void)
 {
@@ -409,6 +443,7 @@ void load_active_screen_name_profile(void)
       fclose(s.screen_name_file);
     }
   }
+  use_existing_playface(&g_screen_name_profile);
 }
 
 // FUNCTION: MAGIC 0x0048fd9f

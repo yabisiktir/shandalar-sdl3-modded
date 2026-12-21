@@ -592,7 +592,9 @@ int TENTATIVE_start_turn(int player)
     return 1;
   }
   extern unsigned short cards_drawn_this_turn[2];
+  extern int lands_played; /* Manalink's counter, cleared here by the exe */
   cards_drawn_this_turn[0] = cards_drawn_this_turn[1] = 0;
+  lands_played = 0;
   reset_recorded_actions();
   g_current_phase = PHASE_START;
   update_phase_display(player, g_current_phase);

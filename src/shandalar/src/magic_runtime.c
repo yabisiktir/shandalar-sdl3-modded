@@ -161,7 +161,11 @@ void DrawTextAt(FacemakerWindowBounds *window, int color, int x, int y, char *fo
 int is_card_available_in_installed_expansion(unsigned int card_id)
 {
   /* Magic Duel accepts every card Manalink codes, not only the original
-   * game's (this also lets saved duels with newer cards load). */
+   * game's (this also lets saved duels with newer cards load). Cards the
+   * picker hides, such as the Rules Engine and avatars, are in every duel
+   * that uses them. */
+  if (CardArtHidden((int)card_id))
+    return 1;
   if (g_drm_database_cards_available && IsCardAvailable((csvid_t)card_id, 0))
     return 1;
   if (HasExpansion(1) != 0 && is_card_available_in_expansion(card_id, 0) != 0)
