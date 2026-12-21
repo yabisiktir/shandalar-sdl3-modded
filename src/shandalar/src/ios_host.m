@@ -322,11 +322,9 @@ bool shandalar_mobile_start_adventure(void)
 
 /* The game's view allows only landscape, but iOS turns an app that is
  * already up (LiveContainer runs the game inside its own, portrait app) only
- * when asked to. */
+ * when asked to: the button below asks. */
 static void request_landscape(UIViewController *controller)
 {
-  if (getenv("SHANDALAR_ORIENTATIONS"))
-    return;
   if (@available(iOS 16.0, *)) {
     for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
       if (![scene isKindOfClass:UIWindowScene.class])
@@ -339,7 +337,73 @@ static void request_landscape(UIViewController *controller)
                                                      }];
     }
     [controller setNeedsUpdateOfSupportedInterfaceOrientations];
+  } else {
+    [UIDevice.currentDevice setValue:@(UIInterfaceOrientationLandscapeRight) forKey:@"orientation"];
+    [UIViewController attemptRotationToDeviceOrientation];
   }
+}
+
+/* The game does not turn the screen by itself: a button does, while the
+ * screen is upright (as LiveContainer starts it). It is not there in
+ * landscape, to keep the game's own buttons clear. */
+@interface ShandalarLandscapeButton : NSObject
+@property(nonatomic, weak) UIWindow *window;
+@property(nonatomic, strong) UIButton *button;
+- (void)update;
+- (void)tapped;
+@end
+
+@implementation ShandalarLandscapeButton
+- (void)tapped
+{
+  request_landscape(self.window.rootViewController);
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)), dispatch_get_main_queue(),
+                 ^{ [self update]; });
+}
+
+- (void)update
+{
+  UIWindow *window = self.window;
+  if (!window)
+    return;
+  const BOOL upright = window.bounds.size.height > window.bounds.size.width;
+  self.button.hidden = !upright;
+  if (upright) {
+    self.button.center = CGPointMake(window.bounds.size.width / 2,
+                                     window.safeAreaInsets.top + 12 + self.button.bounds.size.height / 2);
+    [window bringSubviewToFront:self.button];
+  }
+}
+@end
+
+static ShandalarLandscapeButton *g_landscape_button;
+
+static void install_landscape_button(UIWindow *window)
+{
+  if (g_landscape_button || !window)
+    return;
+  g_landscape_button = [ShandalarLandscapeButton new];
+  g_landscape_button.window = window;
+  UIButtonConfiguration *look = [UIButtonConfiguration filledButtonConfiguration];
+  look.title = @"Turn to landscape";
+  look.image = [UIImage systemImageNamed:@"rotate.right"];
+  look.imagePadding = 6;
+  look.cornerStyle = UIButtonConfigurationCornerStyleCapsule;
+  look.baseBackgroundColor = [UIColor colorWithWhite:0 alpha:0.7];
+  look.baseForegroundColor = UIColor.whiteColor;
+  UIButton *button = [UIButton buttonWithConfiguration:look primaryAction:nil];
+  [button addTarget:g_landscape_button action:@selector(tapped) forControlEvents:UIControlEventTouchUpInside];
+  [button sizeToFit];
+  button.hidden = YES;
+  button.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin | UIViewAutoresizingFlexibleRightMargin;
+  [window addSubview:button];
+  g_landscape_button.button = button;
+  [NSTimer scheduledTimerWithTimeInterval:0.5
+                                  repeats:YES
+                                    block:^(NSTimer *timer) {
+                                      (void)timer;
+                                      [g_landscape_button update];
+                                    }];
 }
 
 /* ---- Zoom, and Escape ------------------------------------------------------ */
@@ -495,15 +559,7 @@ void shandalar_mobile_window_ready(SDL_Window *window)
                 options:NSKeyValueObservingOptionOld | NSKeyValueObservingOptionNew
                 context:NULL];
   dispatch_async(dispatch_get_main_queue(), ^{ [g_zoom fit]; });
-  request_landscape(ui.rootViewController);
-  UIViewController *root = ui.rootViewController;
-  [NSNotificationCenter.defaultCenter addObserverForName:UISceneDidActivateNotification
-                                                  object:nil
-                                                   queue:NSOperationQueue.mainQueue
-                                              usingBlock:^(NSNotification *note) {
-                                                (void)note;
-                                                request_landscape(root);
-                                              }];
+  install_landscape_button(ui);
   g_zoom.scale = 1;
   ui.backgroundColor = UIColor.blackColor;
   UIPinchGestureRecognizer *pinch = [[UIPinchGestureRecognizer alloc] initWithTarget:g_zoom
@@ -943,7 +999,6 @@ int shandalar_ios_main(int argc, char **argv, int (*game)(int, char **))
   SDL_SetHint(SDL_HINT_ORIENTATIONS,
               getenv("SHANDALAR_ORIENTATIONS") ? getenv("SHANDALAR_ORIENTATIONS")
                                                : "LandscapeLeft LandscapeRight");
-  request_landscape(nil);
   shandalar_ios_offer_reports();
   folder = prepare_game_folder();
   if (!folder)
