@@ -239,10 +239,19 @@ static void on_capture(int signal, siginfo_t *info, void *context)
 /* ---- Preparing ------------------------------------------------------------ */
 
 #ifdef __ANDROID__
+static int is_system_library(const char *path)
+{
+  return path && (strncmp(path, "/system/", 8) == 0 || strncmp(path, "/system_ext/", 12) == 0 ||
+                  strncmp(path, "/apex/", 6) == 0 || strncmp(path, "/vendor/", 8) == 0 ||
+                  strncmp(path, "/product/", 9) == 0);
+}
+
+/* data: 0 for the app's own libraries, 1 for the system's. */
 static int remember_module(struct dl_phdr_info *info, size_t size, void *data)
 {
   (void)size;
-  (void)data;
+  if (is_system_library(info->dlpi_name) != *(const int *)data)
+    return 0;
   for (int i = 0; i < info->dlpi_phnum && g_module_count < MAX_MODULES; ++i)
     if (info->dlpi_phdr[i].p_type == PT_LOAD && (info->dlpi_phdr[i].p_flags & PF_X)) {
       Module *module = &g_modules[g_module_count++];
@@ -256,7 +265,12 @@ static int remember_module(struct dl_phdr_info *info, size_t size, void *data)
 
 static void remember_modules(void)
 {
-  dl_iterate_phdr(remember_module, NULL);
+  /* The app's own first: the table is small, and a process can map more
+   * system libraries than it holds. */
+  int system_libraries = 0;
+  dl_iterate_phdr(remember_module, &system_libraries);
+  system_libraries = 1;
+  dl_iterate_phdr(remember_module, &system_libraries);
 }
 #else
 /* Offsets count from the image's start, its Mach-O header. */
