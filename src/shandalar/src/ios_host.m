@@ -320,6 +320,13 @@ bool shandalar_mobile_start_adventure(void)
 
 /* ---- Landscape ------------------------------------------------------------- */
 
+/* Some hosts ignore a request to turn the screen (LiveContainer shows the
+ * game in a window of its own): then the game turns its own picture a
+ * quarter turn, so that it fills the upright screen sideways. */
+static BOOL g_manual_landscape;
+static int g_manual_direction = 1; /* 1: the top is at the right, -1: at the left */
+static void refit_game_view(void);
+
 /* The game's view allows only landscape, but iOS turns an app that is
  * already up (LiveContainer runs the game inside its own, portrait app) only
  * when asked to: the button below asks. */
@@ -349,6 +356,7 @@ static void request_landscape(UIViewController *controller)
 @interface ShandalarLandscapeButton : NSObject
 @property(nonatomic, weak) UIWindow *window;
 @property(nonatomic, strong) UIButton *button;
+@property(nonatomic) NSInteger look; /* -1 none yet, 0 asks for landscape, 1 turns the other way */
 - (void)update;
 - (void)tapped;
 @end
@@ -356,9 +364,43 @@ static void request_landscape(UIViewController *controller)
 @implementation ShandalarLandscapeButton
 - (void)tapped
 {
-  request_landscape(self.window.rootViewController);
-  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)), dispatch_get_main_queue(),
-                 ^{ [self update]; });
+  if (g_manual_landscape) {
+    g_manual_direction = -g_manual_direction;
+    refit_game_view();
+    [self update];
+    return;
+  }
+  /* SHANDALAR_MANUAL_ROTATE: skip the system's turn, to try the other. */
+  if (!getenv("SHANDALAR_MANUAL_ROTATE"))
+    request_landscape(self.window.rootViewController);
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.8 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+    UIWindow *window = self.window;
+    if (window && window.bounds.size.height > window.bounds.size.width) {
+      g_manual_landscape = YES; /* the host did not turn the screen */
+      refit_game_view();
+    }
+    [self update];
+  });
+}
+
+- (void)setLook:(NSInteger)look
+{
+  if (look == _look)
+    return;
+  _look = look;
+  UIButtonConfiguration *config = [UIButtonConfiguration filledButtonConfiguration];
+  if (look == 0) {
+    config.title = @"Turn to landscape";
+    config.image = [UIImage systemImageNamed:@"rotate.right"];
+    config.imagePadding = 6;
+  } else {
+    config.image = [UIImage systemImageNamed:@"arrow.triangle.2.circlepath"];
+  }
+  config.cornerStyle = UIButtonConfigurationCornerStyleCapsule;
+  config.baseBackgroundColor = [UIColor colorWithWhite:0 alpha:look == 0 ? 0.7 : 0.5];
+  config.baseForegroundColor = UIColor.whiteColor;
+  self.button.configuration = config;
+  [self.button sizeToFit];
 }
 
 - (void)update
@@ -368,11 +410,18 @@ static void request_landscape(UIViewController *controller)
     return;
   const BOOL upright = window.bounds.size.height > window.bounds.size.width;
   self.button.hidden = !upright;
-  if (upright) {
+  if (!upright)
+    return;
+  self.look = g_manual_landscape ? 1 : 0;
+  if (g_manual_landscape) {
+    /* The middle of the game's top edge: a small button, to turn it round. */
+    self.button.center = CGPointMake(g_manual_direction > 0 ? window.bounds.size.width - 30 : 30,
+                                     window.bounds.size.height / 2);
+  } else {
     self.button.center = CGPointMake(window.bounds.size.width / 2,
                                      window.safeAreaInsets.top + 12 + self.button.bounds.size.height / 2);
-    [window bringSubviewToFront:self.button];
   }
+  [window bringSubviewToFront:self.button];
 }
 @end
 
@@ -384,20 +433,14 @@ static void install_landscape_button(UIWindow *window)
     return;
   g_landscape_button = [ShandalarLandscapeButton new];
   g_landscape_button.window = window;
-  UIButtonConfiguration *look = [UIButtonConfiguration filledButtonConfiguration];
-  look.title = @"Turn to landscape";
-  look.image = [UIImage systemImageNamed:@"rotate.right"];
-  look.imagePadding = 6;
-  look.cornerStyle = UIButtonConfigurationCornerStyleCapsule;
-  look.baseBackgroundColor = [UIColor colorWithWhite:0 alpha:0.7];
-  look.baseForegroundColor = UIColor.whiteColor;
-  UIButton *button = [UIButton buttonWithConfiguration:look primaryAction:nil];
+  UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
+  g_landscape_button.button = button;
+  g_landscape_button.look = -1;
+  g_landscape_button.look = 0;
   [button addTarget:g_landscape_button action:@selector(tapped) forControlEvents:UIControlEventTouchUpInside];
-  [button sizeToFit];
   button.hidden = YES;
   button.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin | UIViewAutoresizingFlexibleRightMargin;
   [window addSubview:button];
-  g_landscape_button.button = button;
   [NSTimer scheduledTimerWithTimeInterval:0.5
                                   repeats:YES
                                     block:^(NSTimer *timer) {
@@ -431,6 +474,28 @@ static void install_landscape_button(UIWindow *window)
   UIWindow *window = view.window;
   if (fitting || !window)
     return;
+  if (g_manual_landscape && window.bounds.size.width > window.bounds.size.height)
+    g_manual_landscape = NO; /* the system turned the screen after all */
+  if (g_manual_landscape) {
+    const CGSize size = window.bounds.size;
+    const CGRect bounds = CGRectMake(0, 0, size.height, size.width);
+    const CGPoint centre = CGPointMake(size.width / 2, size.height / 2);
+    const CGAffineTransform turn = CGAffineTransformMakeRotation(g_manual_direction * M_PI_2);
+    if (CGRectEqualToRect(view.bounds, bounds) && CGPointEqualToPoint(view.center, centre) &&
+        CGAffineTransformEqualToTransform(view.transform, turn))
+      return;
+    fitting = YES;
+    self.scale = 1;
+    self.offset = CGPointZero;
+    view.transform = CGAffineTransformIdentity;
+    view.bounds = bounds;
+    view.center = centre;
+    view.transform = turn;
+    [view setNeedsLayout];
+    [view layoutIfNeeded];
+    fitting = NO;
+    return;
+  }
   if (CGAffineTransformIsIdentity(view.transform) && CGRectEqualToRect(view.frame, window.bounds))
     return;
   if (getenv("SHANDALAR_TOUCH_LOG"))
@@ -472,6 +537,8 @@ static void install_landscape_button(UIWindow *window)
 
 - (void)apply
 {
+  if (g_manual_landscape)
+    return;
   UIView *view = self.view;
   CGSize size = view.bounds.size;
   CGPoint offset = self.offset;
@@ -486,6 +553,8 @@ static void install_landscape_button(UIWindow *window)
 
 - (void)pinched:(UIPinchGestureRecognizer *)pinch
 {
+  if (g_manual_landscape)
+    return; /* no zoom while turned */
   UIView *on = self.view.superview;
   CGPoint centre = [pinch locationInView:on];
   CGFloat old = self.scale;
@@ -501,6 +570,8 @@ static void install_landscape_button(UIWindow *window)
 
 - (void)moved:(UIPanGestureRecognizer *)pan
 {
+  if (g_manual_landscape)
+    return;
   CGPoint by = [pan translationInView:self.view.superview];
   [pan setTranslation:CGPointZero inView:self.view.superview];
   self.offset = CGPointMake(self.offset.x + by.x, self.offset.y + by.y);
@@ -539,6 +610,11 @@ static void install_landscape_button(UIWindow *window)
 @end
 
 static ShandalarZoom *g_zoom;
+
+static void refit_game_view(void)
+{
+  [g_zoom fit];
+}
 
 void shandalar_mobile_window_ready(SDL_Window *window)
 {
