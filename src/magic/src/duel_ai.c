@@ -690,7 +690,10 @@ int choose_ai_main_phase_action(int player)
           {
             g_duel_state_008a8de4--;
           }
-          g_nested_trigger_stack[g_duel_state_008a8de4] = global_card_instances[player][result].internal_card_id;
+          /* No land matched when result is -1. The 32-bit exe read the slot before the first one; here it
+           * is an unsigned index and a wild pointer. */
+          g_nested_trigger_stack[g_duel_state_008a8de4] =
+              result == 0xffffffffu ? -1 : global_card_instances[player][result].internal_card_id;
           g_ai_action_score_table[g_duel_state_008a8de4] = result;
           g_duel_state_008a8de4++;
         }
@@ -838,6 +841,10 @@ int choose_ai_main_phase_action(int player)
         replay_ai_action_selection();
         g_ai_recorded_choice = ai_replayed_card_choice(player, candidates, candidate_count);
         rewind_recorded_action();
+      }
+      if (g_ai_recorded_choice < 0 || g_ai_recorded_choice >= candidate_count)
+      {
+        g_ai_recorded_choice = candidate_count - 1;
       }
       g_ai_recorded_action = candidates[g_ai_recorded_choice] == 0xffffffffU ? -1 :
           ((((global_card_instances[player][candidates[g_ai_recorded_choice]].state & STATE_IN_PLAY) == 0) ? 0x1000 : 0x2000) |

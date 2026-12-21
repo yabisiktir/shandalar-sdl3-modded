@@ -460,7 +460,7 @@ static int choose_combination_of_colors_of_mana_to_produce_onechoice(int* cols, 
 	color_test_t needed = 0;
 	int charging[COLOR_ARTIFACT + 1] = { 0 };
 
-	if (needed_mana_colors > 0){	// paying a cost
+	if (needed_mana_colors > 0 && charge_mana_addr_of_pay_mana_xbugrw){	// paying a cost; the pointer is NULL when a source is tapped outside charge_mana()
 		// First, collect amounts needed
 		for (i = COLOR_COLORLESS; i <= COLOR_ARTIFACT; ++i){
 			if ((*charge_mana_addr_of_pay_mana_xbugrw)[i] == -1){
@@ -794,7 +794,7 @@ int choose_mana_all_one_color(int player, color_test_t available, int num_mana, 
 	color_test_t needed = 0;
 	int charging[COLOR_ARTIFACT + 1] = { 0 };
 
-	if (needed_mana_colors > 0){	// paying a cost
+	if (needed_mana_colors > 0 && charge_mana_addr_of_pay_mana_xbugrw){	// paying a cost; the pointer is NULL when a source is tapped outside charge_mana()
 		// First, collect amounts needed
 		for (i = COLOR_COLORLESS; i <= COLOR_ARTIFACT; ++i){
 			if ((*charge_mana_addr_of_pay_mana_xbugrw)[i] == -1){
