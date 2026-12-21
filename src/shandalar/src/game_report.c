@@ -263,10 +263,17 @@ static void remember_modules(void)
 static void remember_modules(void)
 {
   const uint32_t count = _dyld_image_count();
+  /* A process has some 500 images, nearly all of them the system's. Under
+   * LiveContainer the game is loaded after those, so keep only the others:
+   * the table would be full before it got to the game. */
   for (uint32_t image = 0; image < count && g_module_count < MAX_MODULES; ++image) {
     const struct mach_header_64 *header = (const struct mach_header_64 *)_dyld_get_image_header(image);
+    const char *path = _dyld_get_image_name(image);
     const struct load_command *command;
     if (!header || header->magic != MH_MAGIC_64)
+      continue;
+    if (path && (strncmp(path, "/System/", 8) == 0 || strncmp(path, "/usr/lib/", 9) == 0 ||
+                 strncmp(path, "/usr/libexec/", 13) == 0 || strncmp(path, "/Library/", 9) == 0))
       continue;
     command = (const struct load_command *)(header + 1);
     for (uint32_t i = 0; i < header->ncmds; ++i) {
