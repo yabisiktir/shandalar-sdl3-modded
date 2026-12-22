@@ -1152,8 +1152,12 @@ int get_abilities(int player, int card, event_t event, int new_attacking_card)
   if (event == EVENT_CHANGE_TYPE)
   {
     inst->internal_card_id = result;
-    if (result != UINT32_MAX)
-      inst->backup_internal_card_id = (uint16_t)result;
+    /* The card has left play: there is no card table entry to read. The
+     * 32-bit exe read the one before the table; as an unsigned index on a
+     * 64-bit machine it is a wild pointer. */
+    if (result == UINT32_MAX)
+      return result;
+    inst->backup_internal_card_id = (uint16_t)result;
     if ((cards_data[result].extra_ability & EA_MANA_SOURCE) ||
         (is_what(player, card, TYPE_LAND) && mana_colors_added[player]))
     {
