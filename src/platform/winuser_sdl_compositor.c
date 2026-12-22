@@ -564,6 +564,13 @@ static int is_group_box(HWND window)
          (GetWindowLongA(window, GWL_STYLE) & 0xfL) == BS_GROUPBOX;
 }
 
+/* Static text that takes clicks (SS_NOTIFY). */
+static int is_clickable_text(HWND window)
+{
+  return window_class_is(window, "STATIC") &&
+         (GetWindowLongA(window, GWL_STYLE) & SS_NOTIFY) != 0;
+}
+
 void shandalar_win32_touch_snap(float *x, float *y)
 {
   const float reach = 24.0f;
@@ -576,6 +583,8 @@ void shandalar_win32_touch_snap(float *x, float *y)
   if (g_overlay_input || !window || window == GetDesktopWindow() ||
       shandalar_win32_active_popup(NULL, NULL, NULL))
     return; /* beside the picture */
+  if (is_clickable_text(window))
+    return;
   if (window_class_is(window, "STATIC") || is_group_box(window))
     window = GetParent(window);
   else if (shandalar_win32_is_builtin_control(window))
@@ -588,7 +597,7 @@ void shandalar_win32_touch_snap(float *x, float *y)
     float distance;
     if (!IsWindowVisible(child) || !IsWindowEnabled(child) || !GetWindowRect(child, &rect) ||
         !(window_class_is(child, "BUTTON") || window_class_is(child, "COMBOBOX") ||
-          window_class_is(child, "msctls_updown32")) ||
+          window_class_is(child, "msctls_updown32") || is_clickable_text(child)) ||
         is_group_box(child))
       continue;
     if (window_class_is(child, "COMBOBOX")) /* the rest is room for its list */

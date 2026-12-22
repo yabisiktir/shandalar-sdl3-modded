@@ -971,10 +971,13 @@ bool draw_classic_edit(HWND window, char *text, size_t text_size, const RECT &re
 #ifdef SHANDALAR_MOBILE
 const float kClassicScrollbar = 28.0f;
 const float kListRowPadding = 18.0f;
+const float kComboGrow = 8.0f;
 #else
 const float kClassicScrollbar = 16.0f;
 const float kListRowPadding = 2.0f;
+const float kComboGrow = 0.0f;
 #endif
+const float kComboRowPadding = 8.0f; /* easier to hit than Windows' 2 */
 
 /* Lets a finger scroll the current ImGui window, which keeps gliding when let
  * go. True while a release must not choose the item below it. */
@@ -1174,13 +1177,14 @@ bool draw_classic_combo(HWND window, const RECT &rect, bool enabled)
 {
   ImDrawList *draw_list = ImGui::GetWindowDrawList();
   const float left = static_cast<float>(rect.left);
-  const float top = static_cast<float>(rect.top);
+  /* Taller for a finger, about the same middle, level with its label. */
+  const float top = static_cast<float>(rect.top) - kComboGrow;
   const float right = static_cast<float>(rect.right);
   /* The window rect includes the drop-down list's height. */
   const float field_height = SDL_min(static_cast<float>(rect.bottom - rect.top),
-                                     ImGui::GetTextLineHeight() + 8.0f);
+                                     ImGui::GetTextLineHeight() + 8.0f) + 2.0f * kComboGrow;
   const float bottom = top + field_height;
-  const float button_width = 16.0f;
+  const float button_width = kClassicScrollbar;
   ClassicColors colors = classic_ctl_colors(window, enabled ? WM_CTLCOLOREDIT : WM_CTLCOLORSTATIC,
                                             kClassicBlack, enabled ? kClassicWhite : kClassicFace,
                                             true);
@@ -1224,9 +1228,12 @@ bool draw_classic_combo(HWND window, const RECT &rect, bool enabled)
       send_control_command(window, CBN_SELCHANGE);
     }
   }
-  const float item_height = ImGui::GetTextLineHeight() + 2.0f;
+  const float item_height = ImGui::GetTextLineHeight() + kComboRowPadding;
   float list_height = static_cast<float>(rect.bottom - rect.top) - field_height;
-  if (list_height < item_height * 8.0f) list_height = item_height * 8.0f;
+  if (list_height < item_height * 12.0f) list_height = item_height * 12.0f;
+  /* Not past the bottom of the screen. */
+  const float room = ImGui::GetIO().DisplaySize.y - bottom - 4.0f;
+  if (list_height > room) list_height = SDL_max(room, item_height * 3.0f);
   if (list_height > item_height * count + 2.0f) list_height = item_height * count + 2.0f;
   ImGui::SetNextWindowPos(ImVec2(left, bottom));
   ImGui::SetNextWindowSize(ImVec2(right - left, list_height));
@@ -1265,7 +1272,7 @@ bool draw_classic_combo(HWND window, const RECT &rect, bool enabled)
       if (hot)
         list->AddRectFilled(origin, ImVec2(origin.x + item_width, origin.y + item_height),
                             kClassicSelection);
-      list->AddText(ImVec2(origin.x + 2.0f, origin.y + 1.0f),
+      list->AddText(ImVec2(origin.x + 4.0f, origin.y + kComboRowPadding * 0.5f),
                     hot ? kClassicWhite : kClassicBlack, item);
       if (appearing && i == current)
         ImGui::SetScrollHereY(0.0f);
@@ -1370,6 +1377,33 @@ bool draw_classic_updown(HWND window, const RECT &rect, bool enabled)
   const int position = static_cast<int>(
       SendMessageA(window, UDM_GETPOS32, 0, reinterpret_cast<LPARAM>(&invalid)));
   bool step[2] = {false, false};
+  if (right - left >= (bottom - top) * 1.5f) {
+    /* Wide, as phones get them: "-" and "+" side by side, not two halves too
+     * low for a finger. */
+    const float center = SDL_floorf((left + right) * 0.5f);
+    const float center_y = SDL_floorf((top + bottom) * 0.5f);
+    for (int plus = 0; plus < 2; ++plus) {
+      const float part_left = plus ? center : left;
+      const float part_right = plus ? right : center;
+      ImGui::SetCursorScreenPos(ImVec2(part_left, top));
+      ImGui::PushID(plus);
+      step[plus ? 0 : 1] =
+          ImGui::InvisibleButton("##updown", ImVec2(part_right - part_left, bottom - top));
+      const bool pressed = ImGui::IsItemActive() && ImGui::IsItemHovered();
+      ImGui::PopID();
+      classic_button_face(draw_list, part_left, top, part_right, bottom, pressed);
+      const float shift = pressed ? 1.0f : 0.0f;
+      const float x = SDL_floorf((part_left + part_right) * 0.5f) + shift;
+      const float y = center_y + shift;
+      const ImU32 color = enabled ? kClassicBlack : kClassicShadow;
+      classic_fill(draw_list, x - 6.0f, y - 1.0f, x + 6.0f, y + 1.0f, color);
+      if (plus)
+        classic_fill(draw_list, x - 1.0f, y - 6.0f, x + 1.0f, y + 6.0f, color);
+    }
+    if ((step[0] || step[1]) && enabled)
+      step_updown(window, buddy, position, step[0] ? 1 : -1);
+    return true;
+  }
   for (int half = 0; half < 2; ++half) {
     const float half_top = half ? middle : top;
     const float half_bottom = half ? bottom : middle;
@@ -1481,6 +1515,12 @@ bool draw_classic_static(HWND window, const char *text, const RECT &rect, LONG s
                                ImVec2(static_cast<float>(rect.right - rect.left),
                                       static_cast<float>(rect.bottom - rect.top))))
       SetFocus(click_proxy);
+  } else if ((style & SS_NOTIFY) && enabled) {
+    ImGui::SetCursorScreenPos(ImVec2(static_cast<float>(rect.left), static_cast<float>(rect.top)));
+    if (ImGui::InvisibleButton("##static-notify",
+                               ImVec2(static_cast<float>(rect.right - rect.left),
+                                      static_cast<float>(rect.bottom - rect.top))))
+      send_control_command(window, STN_CLICKED);
   }
   return true;
 }

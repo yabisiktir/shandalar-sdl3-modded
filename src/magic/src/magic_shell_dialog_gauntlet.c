@@ -228,6 +228,7 @@ static void shell_layout_gauntlet_controls(HWND hwnd)
     RECT content_rect;
     SIZE text_size;
     int button_height;
+    int push_height;
     int line_height;
     int margin;
     int digit_width;
@@ -276,20 +277,21 @@ static void shell_layout_gauntlet_controls(HWND hwnd)
     s.width = s.text_size.cx;
   s.width += s.margin;
   s.x = s.content_rect.right - s.width;
-  s.y = s.content_rect.bottom - s.button_height;
+  s.push_height = SHELL_BUTTON_HEIGHT(s.line_height);
+  s.y = s.content_rect.bottom - s.push_height;
   s.control = GetDlgItem(hwnd, IDOK);
-  SetWindowPos(s.control, NULL, s.x, s.y, s.width, s.button_height, 4);
-  s.y -= s.button_height + s.button_height / 3;
+  SetWindowPos(s.control, NULL, s.x, s.y, s.width, s.push_height, 4);
+  s.y -= s.push_height + s.button_height / 3;
   s.control = GetDlgItem(hwnd, 0x6b3);
-  SetWindowPos(s.control, NULL, s.x, s.y, s.width, s.button_height, 4);
-  s.y -= s.button_height + s.button_height * 3 / 4;
+  SetWindowPos(s.control, NULL, s.x, s.y, s.width, s.push_height, 4);
+  s.y -= s.push_height + s.button_height * 3 / 4;
   s.control = GetDlgItem(hwnd, 0x6ad);
   GetWindowTextA(s.control, s.text, 100);
   GetTextExtentPoint32A(s.dc, s.text, strlen(s.text), &s.text_size);
   s.width = s.text_size.cx + s.margin;
   SetWindowPos(s.control, NULL,
                s.x + (s.content_rect.right - s.x) / 2 - s.width / 2,
-               s.y, s.width, s.button_height, 4);
+               s.y, s.width, s.push_height, 4);
   SetRect(&s.buttons_rect,
           s.x < s.x + (s.content_rect.right - s.x) / 2 - s.width / 2
               ? s.x
@@ -342,7 +344,7 @@ static void shell_layout_gauntlet_controls(HWND hwnd)
                s.button_height, 4);
   s.control_width += s.width;
   GetTextExtentPoint32A(s.dc, "00", 2, &s.text_size);
-  s.width = s.text_size.cx;
+  s.width = SHELL_SPIN_WIDTH(s.text_size.cx, s.button_height);
   s.control = GetDlgItem(hwnd, 0x70a);
   SetWindowPos(s.control, NULL, s.control_width, s.y, s.width,
                s.button_height, 4);
@@ -360,7 +362,7 @@ static void shell_layout_gauntlet_controls(HWND hwnd)
                s.button_height, 4);
   s.control_width += s.width;
   GetTextExtentPoint32A(s.dc, "00", 2, &s.text_size);
-  s.width = s.text_size.cx;
+  s.width = SHELL_SPIN_WIDTH(s.text_size.cx, s.button_height);
   s.control = GetDlgItem(hwnd, 0x6b2);
   SetWindowPos(s.control, NULL, s.control_width, s.y, s.width,
                s.button_height, 4);
@@ -408,7 +410,6 @@ INT_PTR CALLBACK shell_gauntlet_dialog_proc(HWND hwnd, UINT message,
     int length_error;
     int best_position;
     int best_error;
-    LRESULT selection;
     char autosave_path[264];
     unsigned int save_load_result;
     MSG pending_message;
@@ -469,10 +470,8 @@ INT_PTR CALLBACK shell_gauntlet_dialog_proc(HWND hwnd, UINT message,
     load_text(global_ui_strings_filename, "SHELLPAGE_GAUNTLET");
     SendDlgItemMessageA(hwnd, 0x6a7, CB_INSERTSTRING, 0,
                         (LPARAM)g_text_lines[2]);
-    SendDlgItemMessageA(hwnd, 0x6a7, CB_SETCURSEL, 0, 0);
-    if (g_gauntlet_options.player_random == 0)
-      SendDlgItemMessageA(hwnd, 0x6a7, CB_SELECTSTRING, 0,
-                          (LPARAM)g_gauntlet_options.player_deck);
+    shell_restore_deck_choice(GetDlgItem(hwnd, 0x6a7), g_gauntlet_options.player_deck,
+                              g_gauntlet_options.player_random);
     s.deck_count = SendDlgItemMessageA(hwnd, 0x6a7, CB_GETCOUNT, 0, 0);
     for (s.deck_index = 1; (int)s.deck_index < s.deck_count;
          ++s.deck_index)
@@ -679,16 +678,8 @@ INT_PTR CALLBACK shell_gauntlet_dialog_proc(HWND hwnd, UINT message,
     case 0x6a7:
       if (s.notification == CBN_SELCHANGE)
       {
-        s.selection = SendMessageA(s.command_hwnd, CB_GETCURSEL, 0, 0);
-        g_gauntlet_options.player_random = s.selection == 0;
-        save_gauntlet_options_to_registry();
-      }
-      if (s.notification == CBN_SELENDOK)
-      {
-        s.selection = SendMessageA(s.command_hwnd, CB_GETCURSEL, 0, 0);
-        if (s.selection != 0)
-          GetDlgItemTextA(hwnd, 0x6a7,
-                          g_gauntlet_options.player_deck, 0x32);
+        shell_remember_deck_choice(s.command_hwnd, g_gauntlet_options.player_deck,
+                                   &g_gauntlet_options.player_random);
         save_gauntlet_options_to_registry();
       }
       break;
@@ -705,7 +696,8 @@ INT_PTR CALLBACK shell_gauntlet_dialog_proc(HWND hwnd, UINT message,
       load_text(global_ui_strings_filename, "SHELLPAGE_GAUNTLET");
       SendDlgItemMessageA(hwnd, 0x6a7, CB_INSERTSTRING, 0,
                           (LPARAM)g_text_lines[2]);
-      SendDlgItemMessageA(hwnd, 0x6a7, CB_SETCURSEL, 0, 0);
+      shell_restore_deck_choice(GetDlgItem(hwnd, 0x6a7), g_gauntlet_options.player_deck,
+                                g_gauntlet_options.player_random);
       break;
 
     case 0x709:

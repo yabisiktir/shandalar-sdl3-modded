@@ -1,4 +1,5 @@
 #include "magic_shell_single_duel.h"
+#include "magic_shell_dialogs.h"
 #include <string.h>
 
 // FUNCTION: MAGIC 0x0045cd05
@@ -24,6 +25,7 @@ void shell_layout_single_duel_controls(HWND hwnd)
     SIZE text_size;
     RECT difficulty_rect;
     int button_height;
+    int push_height;
     int line_height;
     int spacing;
     int character_width;
@@ -72,19 +74,20 @@ void shell_layout_single_duel_controls(HWND hwnd)
   }
   s.width += s.spacing;
   s.x = s.page_rect.right - s.width;
-  s.y = s.page_rect.bottom - s.button_height;
+  s.push_height = SHELL_BUTTON_HEIGHT(s.line_height);
+  s.y = s.page_rect.bottom - s.push_height;
   s.control = GetDlgItem(hwnd, 1);
-  SetWindowPos(s.control, NULL, s.x, s.y, s.width, s.button_height, 4);
-  s.y -= (s.button_height + s.button_height / 3);
+  SetWindowPos(s.control, NULL, s.x, s.y, s.width, s.push_height, 4);
+  s.y -= (s.push_height + s.button_height / 3);
   s.control = GetDlgItem(hwnd, 0x64f);
-  SetWindowPos(s.control, NULL, s.x, s.y, s.width, s.button_height, 4);
-  s.y -= (s.button_height + s.button_height * 3 / 4);
+  SetWindowPos(s.control, NULL, s.x, s.y, s.width, s.push_height, 4);
+  s.y -= (s.push_height + s.button_height * 3 / 4);
   s.control = GetDlgItem(hwnd, 0x650);
   GetWindowTextA(s.control, s.text, 100);
   GetTextExtentPoint32A(s.dc, s.text, strlen(s.text), &s.text_size);
   s.width = s.text_size.cx + s.spacing;
   SetWindowPos(s.control, NULL, (s.x + (s.page_rect.right - s.x) / 2) - s.width / 2, s.y, s.width,
-      s.button_height, 4);
+      s.push_height, 4);
   SetRect(&s.buttons_rect, min((s.x + (s.page_rect.right - s.x) / 2) - s.width / 2, s.x), s.y,
       s.page_rect.right, s.page_rect.bottom);
   s.control = GetDlgItem(hwnd, 0x644);
@@ -147,7 +150,7 @@ void shell_layout_single_duel_controls(HWND hwnd)
   SetWindowPos(s.control, NULL, s.next_x, s.y, s.width, s.button_height, 4);
   s.next_x += s.width;
   GetTextExtentPoint32A(s.dc, "00", 2, &s.text_size);
-  s.width = s.text_size.cx;
+  s.width = SHELL_SPIN_WIDTH(s.text_size.cx, s.button_height);
   s.control = GetDlgItem(hwnd, 0x707);
   SetWindowPos(s.control, NULL, s.next_x, s.y, s.width, s.button_height, 4);
   s.y += s.available_height / 3;
@@ -163,6 +166,19 @@ void shell_layout_single_duel_controls(HWND hwnd)
   s.width = (s.difficulty_rect.right - s.x) - s.spacing / 4;
   s.width += s.character_width;
   s.available_height = s.difficulty_rect.bottom - s.y;
+#ifdef SHANDALAR_MOBILE
+  /* Two columns of two, twice as far apart as four rows. */
+  s.width = (s.difficulty_rect.right - s.x) / 2 - s.spacing / 4;
+  s.y -= s.line_height / 2;
+  s.available_height = (s.difficulty_rect.bottom - s.y - s.line_height / 2) / 2;
+  SetWindowPos(GetDlgItem(hwnd, 0x64b), NULL, s.x, s.y, s.width, s.available_height, 4);
+  SetWindowPos(GetDlgItem(hwnd, 0x64c), NULL, s.x, s.y + s.available_height, s.width,
+      s.available_height, 4);
+  s.x += s.width;
+  SetWindowPos(GetDlgItem(hwnd, 0x64d), NULL, s.x, s.y, s.width, s.available_height, 4);
+  SetWindowPos(GetDlgItem(hwnd, 0x64e), NULL, s.x, s.y + s.available_height, s.width,
+      s.available_height, 4);
+#else
   s.control = GetDlgItem(hwnd, 0x64b);
   SetWindowPos(s.control, NULL, s.x, s.y, s.width, s.line_height, 4);
   s.y += s.available_height / 4;
@@ -174,5 +190,6 @@ void shell_layout_single_duel_controls(HWND hwnd)
   s.y += s.available_height / 4;
   s.control = GetDlgItem(hwnd, 0x64e);
   SetWindowPos(s.control, NULL, s.x, s.y, s.width, s.line_height, 4);
+#endif
   ReleaseDC(hwnd, s.dc);
 }

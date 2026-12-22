@@ -34,6 +34,20 @@ extern shell_rogue_profile_t shell_rogue_profiles[200];
 extern int shell_rogue_count;
 extern char shell_gauntlet_player_deck_path[264];
 int shell_load_rogue_profiles(void);
+/* The deck lists' choice, kept as the deck's name (its item up to the first
+ * '.') and whether the first item, a random deck, is chosen. */
+#define SHELL_DECK_NAME_SIZE 0x32 /* what the registry options read back */
+void shell_remember_deck_choice(HWND combo, char *deck_name, int *is_random);
+void shell_restore_deck_choice(HWND combo, const char *deck_name, int is_random);
+
+/* Sizes for a finger on phones and tablets, the original ones elsewhere. */
+#ifdef SHANDALAR_MOBILE
+#define SHELL_SPIN_WIDTH(original, height) ((height) * 5 / 2)
+#define SHELL_BUTTON_HEIGHT(text_height) ((text_height) * 5 / 2)
+#else
+#define SHELL_SPIN_WIDTH(original, height) (original)
+#define SHELL_BUTTON_HEIGHT(text_height) ((text_height) * 2)
+#endif
 HBITMAP shell_load_bitmap_file(const char *path, void *copy_info, int unused);
 void shell_draw_bitmap_button(DRAWITEMSTRUCT *item, HBITMAP background,
                               HPEN light_pen, HPEN dark_pen,

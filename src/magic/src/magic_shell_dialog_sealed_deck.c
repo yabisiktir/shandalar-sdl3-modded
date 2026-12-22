@@ -552,6 +552,9 @@ static void shell_layout_sealed_deck_dialog(HWND hwnd)
   s.y = s.rounds_region.top + s.button_height * 75 / 100;
   s.row_height = s.rounds_region.bottom - s.y -
                  s.button_height * 25 / 100;
+#ifdef SHANDALAR_MOBILE /* both deck sizes share one line, so the rows can spread */
+  s.row_height = (s.row_height - s.text_height) * 3 / 2;
+#endif
 
   s.control = GetDlgItem(hwnd, 0x660);
   GetWindowTextA(s.control, s.control_text, 100);
@@ -568,7 +571,7 @@ static void shell_layout_sealed_deck_dialog(HWND hwnd)
                s.button_height, SWP_NOZORDER);
   s.next_x += s.button_width;
   GetTextExtentPoint32A(s.dc, "00", 2, &s.text_size);
-  s.button_width = s.text_size.cx;
+  s.button_width = SHELL_SPIN_WIDTH(s.text_size.cx, s.button_height);
   s.control = GetDlgItem(hwnd, 0x662);
   SetWindowPos(s.control, NULL, s.next_x, s.y, s.button_width,
                s.button_height, SWP_NOZORDER);
@@ -597,7 +600,7 @@ static void shell_layout_sealed_deck_dialog(HWND hwnd)
                s.button_height, SWP_NOZORDER);
   s.next_x += s.button_width;
   GetTextExtentPoint32A(s.dc, "00", 2, &s.text_size);
-  s.button_width = s.text_size.cx;
+  s.button_width = SHELL_SPIN_WIDTH(s.text_size.cx, s.button_height);
   s.control = GetDlgItem(hwnd, 0x66e);
   SetWindowPos(s.control, NULL, s.next_x, s.y, s.button_width,
                s.button_height, SWP_NOZORDER);
@@ -623,7 +626,11 @@ static void shell_layout_sealed_deck_dialog(HWND hwnd)
   GetWindowTextA(s.control, s.control_text, 100);
   GetTextExtentPoint32A(s.dc, s.control_text, strlen(s.control_text),
                         &s.text_size);
+#ifdef SHANDALAR_MOBILE /* beside the other, not right below it */
+  SetWindowPos(s.control, NULL, s.next_x + s.margin, s.y,
+#else
   SetWindowPos(s.control, NULL, s.button_width + s.x, s.text_height + s.y,
+#endif
                s.text_size.cx + s.radio_width, s.text_height,
                SWP_NOZORDER);
 
@@ -657,7 +664,7 @@ static void shell_layout_sealed_deck_dialog(HWND hwnd)
                s.button_height, SWP_NOZORDER);
   s.next_x += s.button_width;
   GetTextExtentPoint32A(s.dc, "00", 2, &s.text_size);
-  s.button_width = s.text_size.cx;
+  s.button_width = SHELL_SPIN_WIDTH(s.text_size.cx, s.button_height);
   s.control = GetDlgItem(hwnd, 0x675);
   SetWindowPos(s.control, NULL, s.next_x, s.y, s.button_width,
                s.button_height, SWP_NOZORDER);

@@ -131,12 +131,27 @@ void shell_set_map_mode(HDC dc, HWND hwnd, HBITMAP background);
 void shell_invalidate_logical_rect(HWND hwnd, HBITMAP background, RECT *rect);
 void shell_enable_animation(int enabled);
 
+/* The rows Duel, Gauntlet, Sealed Deck... and the page of the chosen one
+ * below them. For a finger, the rows use the whole room between the logo and
+ * the page. */
+#ifdef SHANDALAR_MOBILE
+#define SHELL_CHOICES_TOP 0x34
+#define SHELL_CHOICES_BOTTOM 0xf8
+#define SHELL_PAGE_TOP 0xf8
+#define SHELL_PAGE_BOTTOM 0x22e
+#else
+#define SHELL_CHOICES_TOP 0x38
+#define SHELL_CHOICES_BOTTOM 0xb6
+#define SHELL_PAGE_TOP 0xeb
+#define SHELL_PAGE_BOTTOM 0x221
+#endif
+
 // FUNCTION: MAGIC 0x005565b3
 static void shell_layout_choices(void)
 {
   SetRect(&shell_choices_rect, shell_background_rect.left + 0x2e,
-          shell_background_rect.top + 0x38, shell_background_rect.left + 0x246,
-          shell_background_rect.top + 0xb6);
+          shell_background_rect.top + SHELL_CHOICES_TOP, shell_background_rect.left + 0x246,
+          shell_background_rect.top + SHELL_CHOICES_BOTTOM);
   shell_visible_rows = 4;
 }
 
@@ -1661,6 +1676,14 @@ LRESULT CALLBACK magic_shell_window_proc(HWND hwnd, UINT msg, WPARAM wparam, LPA
         InvalidateRect(hwnd, NULL, TRUE);
       }
     }
+    else if (g_startup_dialog_group != -1 && s.command_id >= 200 &&
+             s.command_id < SHELL_CHOICE_COUNT(g_startup_dialog_group) + 200)
+    {
+      /* A click on the explanation chooses its row. */
+      SetFocus(GetDlgItem(hwnd, s.command_id - 100));
+      SendMessageA(hwnd, WM_COMMAND, MAKEWPARAM(s.command_id - 100, BN_CLICKED),
+                   (LPARAM)GetDlgItem(hwnd, s.command_id - 100));
+    }
     else if (g_startup_dialog_group != -1 && s.command_id >= 100 &&
              s.command_id < SHELL_CHOICE_COUNT(g_startup_dialog_group) + 100)
     {
@@ -1748,7 +1771,7 @@ LRESULT CALLBACK magic_shell_window_proc(HWND hwnd, UINT msg, WPARAM wparam, LPA
                                         (HMENU)(intptr_t)(s.create_page + 100), g_app_instance, NULL);
       if (s.create_button == NULL)
         s.create_ok = 0;
-      s.create_explanation = CreateWindowExA(0, "STATIC", "", WS_CHILD,
+      s.create_explanation = CreateWindowExA(0, "STATIC", "", WS_CHILD | SS_NOTIFY,
                                              s.create_button_left, s.create_button_top,
                                              s.create_button_width, s.create_button_height, hwnd,
                                              (HMENU)(intptr_t)(s.create_page + 200), g_app_instance, NULL);
@@ -2235,9 +2258,9 @@ LRESULT CALLBACK magic_shell_window_proc(HWND hwnd, UINT msg, WPARAM wparam, LPA
       shell_set_map_mode(size_dc, hwnd, shell_background_bitmap);
       shell_layout_choices();
       SetRect(&shell_dialog_rect, shell_background_rect.left + 0x1e,
-              shell_background_rect.top + 0xeb,
+              shell_background_rect.top + SHELL_PAGE_TOP,
               shell_background_rect.left + 0x23a,
-              shell_background_rect.top + 0x221);
+              shell_background_rect.top + SHELL_PAGE_BOTTOM);
       LPtoDP(size_dc, (LPPOINT)&shell_choices_rect, 2);
       LPtoDP(size_dc, (LPPOINT)&shell_dialog_rect, 2);
       ReleaseDC(hwnd, size_dc);

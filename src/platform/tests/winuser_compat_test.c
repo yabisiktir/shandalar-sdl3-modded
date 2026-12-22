@@ -218,6 +218,11 @@ int main(void)
     CHECK(strcmp(text, "Alpha") == 0);
     CHECK(SendMessageA(sorted_listbox, LB_GETITEMDATA, 0, 0) == 11);
     CHECK(SendMessageA(sorted_listbox, LB_GETITEMDATA, 1, 0) == 22);
+    CHECK(SendMessageA(sorted_listbox, LB_SELECTSTRING, (WPARAM)-1, (LPARAM)"BE") == 1);
+    CHECK(SendMessageA(sorted_listbox, LB_GETCURSEL, 0, 0) == 1);
+    CHECK(SendMessageA(sorted_listbox, LB_SELECTSTRING, 1, (LPARAM)"al") == 0);
+    CHECK(SendMessageA(sorted_listbox, LB_SELECTSTRING, 0, (LPARAM)"gamma") == LB_ERR);
+    CHECK(SendMessageA(sorted_listbox, LB_GETCURSEL, 0, 0) == 0);
     CHECK(SendMessageA(sorted_listbox, LB_ADDSTRING, 0, (LPARAM)"ALPHA") == 1);
     CHECK(SendMessageA(sorted_listbox, LB_SETITEMDATA, 1, 33) == 0);
     CHECK(SendMessageA(sorted_listbox, LB_GETITEMDATA, 0, 0) == 11);

@@ -291,6 +291,27 @@ LRESULT shandalar_control_message(HWND window, UINT message, WPARAM wparam,
   case CB_GETCURSEL:
     *handled = TRUE;
     return state->current;
+  case LB_SELECTSTRING:
+  case CB_SELECTSTRING: {
+    /* The next item after wparam (-1: from the first) that begins with the
+     * text, wrapping around; without one the selection stays. */
+    const char *prefix = (const char *)lparam;
+    const size_t length = prefix ? strlen(prefix) : 0;
+    const int start = (int)wparam;
+    size_t i;
+    *handled = TRUE;
+    if (!prefix)
+      return -1;
+    for (i = 0; i < state->count; ++i) {
+      const size_t index =
+          (size_t)((start < 0 ? 0 : start + 1) + (int)i) % state->count;
+      if (SDL_strncasecmp(state->items[index].text, prefix, length) == 0) {
+        state->current = (int)index;
+        return state->current;
+      }
+    }
+    return -1;
+  }
   case LB_GETSEL:
     *handled = TRUE;
     return valid_index(state, wparam) ? state->items[wparam].selected : -1;

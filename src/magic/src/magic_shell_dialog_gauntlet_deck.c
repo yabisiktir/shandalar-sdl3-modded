@@ -138,3 +138,41 @@ int shell_parse_duel_deck(char *filename, void *library_buffer,
 }
 
 #undef SHELL_DECK_ENTRY
+
+void shell_remember_deck_choice(HWND combo, char *deck_name, int *is_random)
+{
+  char item[1024];
+  const LRESULT selected = SendMessageA(combo, CB_GETCURSEL, 0, 0);
+
+  if (selected < 0)
+    return;
+  *is_random = selected == 0;
+  if (selected > 0 && SendMessageA(combo, CB_GETLBTEXT, selected, (LPARAM)item) > 0)
+    snprintf(deck_name, SHELL_DECK_NAME_SIZE, "%.*s", (int)strcspn(item, "."), item);
+}
+
+/* A deck that is gone, or not in the list (it has ante cards), leaves the
+ * random deck chosen. */
+void shell_restore_deck_choice(HWND combo, const char *deck_name, int is_random)
+{
+  char item[1024];
+  char name[SHELL_DECK_NAME_SIZE];
+  const LRESULT count = SendMessageA(combo, CB_GETCOUNT, 0, 0);
+  WPARAM index;
+
+  SendMessageA(combo, CB_SETCURSEL, 0, 0);
+  if (is_random || deck_name[0] == '\0')
+    return;
+  for (index = 1; (LRESULT)index < count; ++index)
+  {
+    if (SendMessageA(combo, CB_GETLBTEXT, index, (LPARAM)item) <= 0)
+      continue;
+    /* The whole name: "Elves" is not "Elves and Goblins". */
+    snprintf(name, sizeof(name), "%.*s", (int)strcspn(item, "."), item);
+    if (_stricmp(name, deck_name) == 0)
+    {
+      SendMessageA(combo, CB_SETCURSEL, index, 0);
+      return;
+    }
+  }
+}

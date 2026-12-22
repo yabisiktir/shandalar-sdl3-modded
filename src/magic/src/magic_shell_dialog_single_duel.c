@@ -63,8 +63,6 @@ INT_PTR CALLBACK shell_single_duel_dialog_proc(HWND hwnd, UINT message, WPARAM w
     UINT notify_id;
     int best_position;
     int best_error;
-    LRESULT opponent_selection;
-    LRESULT player_selection;
     char autosave_path[264];
     unsigned int save_load_result;
     MSG pending_message;
@@ -129,16 +127,10 @@ INT_PTR CALLBACK shell_single_duel_dialog_proc(HWND hwnd, UINT message, WPARAM w
     load_text(global_ui_strings_filename, "SHELLPAGE_SINGLEDUEL");
     SendDlgItemMessageA(hwnd, 0x645, CB_INSERTSTRING, 0, (LPARAM)g_text_lines[13]);
     SendDlgItemMessageA(hwnd, 0x643, CB_INSERTSTRING, 0, (LPARAM)g_text_lines[13]);
-    SendDlgItemMessageA(hwnd, 0x645, CB_SETCURSEL, 0, 0);
-    if (g_solo_duel_options.player_random == 0)
-    {
-      SendDlgItemMessageA(hwnd, 0x645, CB_SELECTSTRING, 0, (LPARAM)g_solo_duel_options.player_deck);
-    }
-    SendDlgItemMessageA(hwnd, 0x643, CB_SETCURSEL, 0, 0);
-    if (g_solo_duel_options.opponent_random == 0)
-    {
-      SendDlgItemMessageA(hwnd, 0x643, CB_SELECTSTRING, 0, (LPARAM)g_solo_duel_options.opponent_deck);
-    }
+    shell_restore_deck_choice(GetDlgItem(hwnd, 0x645), g_solo_duel_options.player_deck,
+                              g_solo_duel_options.player_random);
+    shell_restore_deck_choice(GetDlgItem(hwnd, 0x643), g_solo_duel_options.opponent_deck,
+                              g_solo_duel_options.opponent_random);
     if (g_solo_duel_options.ante != 0)
     {
       CheckDlgButton(hwnd, 0x647, 1);
@@ -418,17 +410,8 @@ INT_PTR CALLBACK shell_single_duel_dialog_proc(HWND hwnd, UINT message, WPARAM w
     case 0x645:
       if (s.notification == 1)
       {
-        s.player_selection = SendMessageA(s.command_hwnd, CB_GETCURSEL, 0, 0);
-        g_solo_duel_options.player_random = (int)(s.player_selection == 0);
-        save_solo_duel_options_to_registry();
-      }
-      if (s.notification == 9)
-      {
-        s.player_selection = SendMessageA(s.command_hwnd, CB_GETCURSEL, 0, 0);
-        if (s.player_selection != 0)
-        {
-          GetDlgItemTextA(hwnd, 0x645, g_solo_duel_options.player_deck, 0x32);
-        }
+        shell_remember_deck_choice(s.command_hwnd, g_solo_duel_options.player_deck,
+                                   &g_solo_duel_options.player_random);
         save_solo_duel_options_to_registry();
       }
       break;
@@ -436,17 +419,8 @@ INT_PTR CALLBACK shell_single_duel_dialog_proc(HWND hwnd, UINT message, WPARAM w
 
       if (s.notification == 1)
       {
-        s.opponent_selection = SendMessageA(s.command_hwnd, CB_GETCURSEL, 0, 0);
-        g_solo_duel_options.opponent_random = (int)(s.opponent_selection == 0);
-        save_solo_duel_options_to_registry();
-      }
-      if (s.notification == 9)
-      {
-        s.opponent_selection = SendMessageA(s.command_hwnd, CB_GETCURSEL, 0, 0);
-        if (s.opponent_selection != 0)
-        {
-          GetDlgItemTextA(hwnd, 0x643, g_solo_duel_options.opponent_deck, 0x32);
-        }
+        shell_remember_deck_choice(s.command_hwnd, g_solo_duel_options.opponent_deck,
+                                   &g_solo_duel_options.opponent_random);
         save_solo_duel_options_to_registry();
       }
       break;
@@ -473,8 +447,10 @@ INT_PTR CALLBACK shell_single_duel_dialog_proc(HWND hwnd, UINT message, WPARAM w
       load_text(global_ui_strings_filename, "SHELLPAGE_SINGLEDUEL");
       SendDlgItemMessageA(hwnd, 0x645, CB_INSERTSTRING, 0, (LPARAM)g_text_lines[13]);
       SendDlgItemMessageA(hwnd, 0x643, CB_INSERTSTRING, 0, (LPARAM)g_text_lines[13]);
-      SendDlgItemMessageA(hwnd, 0x645, CB_SETCURSEL, 0, 0);
-      SendDlgItemMessageA(hwnd, 0x643, CB_SETCURSEL, 0, 0);
+      shell_restore_deck_choice(GetDlgItem(hwnd, 0x645), g_solo_duel_options.player_deck,
+                                g_solo_duel_options.player_random);
+      shell_restore_deck_choice(GetDlgItem(hwnd, 0x643), g_solo_duel_options.opponent_deck,
+                                g_solo_duel_options.opponent_random);
       break;
     case 0x706:
       if (s.notification == 0x200)
