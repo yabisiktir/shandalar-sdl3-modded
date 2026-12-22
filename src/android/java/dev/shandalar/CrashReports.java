@@ -12,8 +12,10 @@ import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
+import android.text.InputType;
 import android.util.DisplayMetrics;
 import android.view.View;
+import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
@@ -95,7 +97,7 @@ final class CrashReports {
         GitHub gitHub = new GitHub(activity);
         if (load(activity, ALWAYS).equals("true") && gitHub.login() != null) {
             for (File file : found) {
-                send(activity, file, "", false);
+                send(activity, file, text(activity, file), "", false, sent -> { });
             }
             next.run();
             return;
@@ -103,24 +105,27 @@ final class CrashReports {
         ask(activity, found[0], () -> offerPending(activity, next));
     }
 
-    /** Shows the report. Deletes it unless sending failed. */
+    /**
+     * Shows the report until the player closes it. It can be sent as a ticket, shared, or both.
+     * Deleted then, unless sending was tried and failed and it was not shared either.
+     */
     static void ask(Activity activity, File report, Runnable next) {
         String kind = kind(report);
         GitHub gitHub = new GitHub(activity);
         int margin = Math.round(20 * activity.getResources().getDisplayMetrics().density);
+        // Read now: sending moves the file away, and the report may still be shared then.
+        String text = text(activity, report);
+        boolean[] shared = new boolean[1]; // UI thread only, as is "failed"
+        boolean[] failed = new boolean[1];
 
         EditText comment = new EditText(activity);
         comment.setHint(R.string.report_comment);
         TextView contents = new TextView(activity);
-        contents.setText(text(activity, report));
+        contents.setText(text);
         contents.setTextIsSelectable(true);
         contents.setTextSize(12);
         contents.setVisibility(View.GONE);
-        TextView show = new TextView(activity);
-        show.setText(R.string.report_contents);
-        show.setPaintFlags(show.getPaintFlags() | android.graphics.Paint.UNDERLINE_TEXT_FLAG);
-        show.setPadding(0, margin / 2, 0, margin / 2);
-        show.setOnClickListener(view -> contents.setVisibility(
+        TextView show = link(activity, activity.getString(R.string.report_contents), () -> contents.setVisibility(
             contents.getVisibility() == View.GONE ? View.VISIBLE : View.GONE));
         CheckBox always = new CheckBox(activity);
         always.setText(R.string.report_always);
@@ -128,24 +133,29 @@ final class CrashReports {
         always.setOnCheckedChangeListener((box, checked) -> save(activity, ALWAYS, String.valueOf(checked)));
         TextView explain = new TextView(activity);
         explain.setText(gitHub.hasRepository() ? R.string.report_explain : R.string.report_explain_share);
-        TextView account = new TextView(activity);
-        account.setPadding(0, margin / 2, 0, 0);
 
         LinearLayout column = new LinearLayout(activity);
         column.setOrientation(LinearLayout.VERTICAL);
         column.setPadding(margin, margin / 2, margin, 0);
         column.addView(explain);
         column.addView(comment);
-        if (gitHub.canSignIn()) {
+        if (gitHub.canSignIn() || gitHub.login() != null) {
             column.addView(always);
         }
         if (gitHub.login() != null) {
+            TextView account = new TextView(activity);
+            account.setPadding(0, margin / 2, 0, 0);
             account.setText(activity.getString(R.string.report_account, gitHub.login()));
             account.setOnClickListener(view -> {
                 gitHub.signOut();
                 account.setText(R.string.report_signed_out);
             });
             column.addView(account);
+        }
+        TextView browser = link(activity, activity.getString(R.string.report_browser),
+            () -> openGitHub(activity, text, comment.getText().toString()));
+        if (gitHub.hasRepository() && !gitHub.canSignIn() && gitHub.login() == null) {
+            column.addView(browser);
         }
         column.addView(show);
         column.addView(contents);
@@ -158,27 +168,55 @@ final class CrashReports {
             .setView(scroll)
             .setCancelable(false)
             .setNegativeButton(R.string.report_skip, (dialog, which) -> {
-                report.delete();
+                if (!failed[0] || shared[0]) {
+                    report.delete();
+                }
                 next.run();
             })
-            .setNeutralButton(R.string.report_share, (dialog, which) -> {
-                share(activity, report, comment.getText().toString());
-                report.delete();
-                next.run();
-            });
-        if (gitHub.canSignIn()) {
-            builder.setPositiveButton(gitHub.login() != null ? R.string.report_send : R.string.report_sign_in,
-                (dialog, which) -> signedIn(activity, gitHub, () -> {
-                    send(activity, report, comment.getText().toString(), true);
-                    next.run();
-                }, () -> ask(activity, report, next)));
-        } else if (gitHub.hasRepository()) {
-            builder.setPositiveButton(R.string.report_github, (dialog, which) -> {
-                openGitHub(activity, report, comment.getText().toString());
-                next.run();
-            });
+            .setNeutralButton(R.string.report_share, null);
+        if (gitHub.hasRepository()) {
+            builder.setPositiveButton(sendLabel(gitHub), null);
         }
-        builder.show();
+        AlertDialog dialog = builder.show();
+        Button close = dialog.getButton(AlertDialog.BUTTON_NEGATIVE);
+        // Set after show(), these buttons leave the dialog open, so that both can be used.
+        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(view -> {
+            share(activity, text, comment.getText().toString());
+            shared[0] = true;
+            close.setText(R.string.report_done);
+        });
+        if (gitHub.hasRepository()) {
+            Button ticket = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+            ticket.setOnClickListener(view -> signedIn(activity, gitHub, () -> {
+                ticket.setEnabled(false);
+                send(activity, report, text, comment.getText().toString(), true, sent -> {
+                    failed[0] = !sent;
+                    if (sent) {
+                        ticket.setText(R.string.report_ticket_sent);
+                        browser.setVisibility(View.GONE); // it would file the report twice
+                        close.setText(R.string.report_done);
+                    } else {
+                        ticket.setText(sendLabel(gitHub)); // signed out, maybe
+                        ticket.setEnabled(true);
+                    }
+                });
+            }));
+        }
+    }
+
+    private static int sendLabel(GitHub gitHub) {
+        return gitHub.login() != null ? R.string.report_send
+            : gitHub.canSignIn() ? R.string.report_sign_in : R.string.report_add_token;
+    }
+
+    private static TextView link(Activity activity, String label, Runnable click) {
+        TextView link = new TextView(activity);
+        link.setText(label);
+        link.setPaintFlags(link.getPaintFlags() | android.graphics.Paint.UNDERLINE_TEXT_FLAG);
+        int space = Math.round(10 * activity.getResources().getDisplayMetrics().density);
+        link.setPadding(0, space, 0, space);
+        link.setOnClickListener(view -> click.run());
+        return link;
     }
 
     // ---- What is in a report --------------------------------------------------
@@ -359,10 +397,14 @@ final class CrashReports {
 
     // ---- Sending --------------------------------------------------------------
 
-    /** Runs "then" when the player is signed in, asking them to if necessary; or "cancelled". */
-    private static void signedIn(Activity activity, GitHub gitHub, Runnable then, Runnable cancelled) {
+    /** Runs "then" when the player is signed in, asking them to if necessary. */
+    private static void signedIn(Activity activity, GitHub gitHub, Runnable then) {
         if (gitHub.login() != null) {
             then.run();
+            return;
+        }
+        if (!gitHub.canSignIn()) {
+            askForToken(activity, gitHub, then);
             return;
         }
         AlertDialog dialog = new AlertDialog.Builder(activity)
@@ -379,7 +421,6 @@ final class CrashReports {
             gone[0] = true;
             signingIn[0].interrupt();
             dialog.dismiss();
-            cancelled.run();
         });
         signingIn[0] = new Thread(() -> {
             boolean done = false;
@@ -411,46 +452,117 @@ final class CrashReports {
                     then.run();
                 } else {
                     Toast.makeText(activity, R.string.sign_in_failed, Toast.LENGTH_LONG).show();
-                    cancelled.run();
                 }
             });
         }, "Sign in");
         signingIn[0].start();
     }
 
-    private static void send(Context activity, File report, String comment, boolean tell) {
+    /** Without a GitHub App to sign in with: the player pastes a token of their own. */
+    private static void askForToken(Activity activity, GitHub gitHub, Runnable then) {
+        int margin = Math.round(20 * activity.getResources().getDisplayMetrics().density);
+        TextView explain = new TextView(activity);
+        explain.setText(activity.getString(R.string.token_message, gitHub.repository()));
+        EditText field = new EditText(activity);
+        field.setHint(R.string.token_hint);
+        field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD
+            | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+
+        LinearLayout column = new LinearLayout(activity);
+        column.setOrientation(LinearLayout.VERTICAL);
+        column.setPadding(margin, margin / 2, margin, 0);
+        column.addView(explain);
+        for (boolean fine : new boolean[] {true, false}) {
+            column.addView(link(activity, activity.getString(fine ? R.string.token_fine : R.string.token_classic),
+                () -> start(activity, new Intent(Intent.ACTION_VIEW, Uri.parse(gitHub.tokenPage(fine))))));
+        }
+        column.addView(field);
+        ScrollView scroll = new ScrollView(activity);
+        scroll.addView(column);
+
+        AlertDialog dialog = new AlertDialog.Builder(activity)
+            .setTitle(R.string.token_title)
+            .setView(scroll)
+            .setCancelable(false)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.token_save, null)
+            .show();
+        Button keep = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+        keep.setOnClickListener(view -> {
+            String token = field.getText().toString().trim();
+            if (token.isEmpty()) {
+                return;
+            }
+            keep.setEnabled(false);
+            new Thread(() -> {
+                String name = null;
+                try {
+                    name = gitHub.useToken(token);
+                } catch (IOException | JSONException | IllegalArgumentException e) {
+                    // No network, or not something that can be a token.
+                }
+                boolean taken = name != null;
+                activity.runOnUiThread(() -> {
+                    if (activity.isDestroyed() || !dialog.isShowing()) {
+                        return;
+                    }
+                    if (taken) {
+                        dialog.dismiss();
+                        then.run();
+                    } else {
+                        keep.setEnabled(true);
+                        Toast.makeText(activity, R.string.token_failed, Toast.LENGTH_LONG).show();
+                    }
+                });
+            }, "Token").start();
+        });
+    }
+
+    /** What became of a ticket, told on the UI thread. */
+    private interface Sent {
+        void done(boolean sent);
+    }
+
+    private static void send(Context activity, File report, String text, String comment, boolean tell, Sent after) {
         Context context = activity.getApplicationContext();
-        String text = text(context, report);
         // Out of the way, so that the next crash does not overwrite it.
         File sending = new File(report.getParentFile(), report.getName() + ".sending");
         sending.delete();
         report.renameTo(sending);
         Handler main = new Handler(context.getMainLooper());
         new Thread(() -> {
-            int message;
+            String message;
+            boolean sent = false;
+            GitHub gitHub = new GitHub(context);
             try {
-                GitHub.Result result = new GitHub(context).file(title(text), body(text, comment), id(text),
+                GitHub.Result result = gitHub.file(title(text), body(text, comment), id(text),
                     line(text, "version"), !comment.trim().isEmpty());
-                message = result == GitHub.Result.NEW ? R.string.report_sent : R.string.report_known;
+                message = context.getString(result == GitHub.Result.NEW ? R.string.report_sent : R.string.report_known);
+                sent = true;
                 sending.delete();
+            } catch (GitHub.Refused e) {
+                gitHub.signOut(); // so that another token can be given
+                message = context.getString(R.string.report_refused, gitHub.repository());
             } catch (IOException | JSONException | GitHub.SignInNeeded e) {
-                message = R.string.report_not_sent;
-                if (!report.exists()) {
-                    sending.renameTo(report);
+                message = context.getString(R.string.report_not_sent);
+            }
+            if (!sent && !report.exists()) {
+                sending.renameTo(report);
+            }
+            String answer = message;
+            boolean done = sent;
+            main.post(() -> {
+                if (tell) {
+                    Toast.makeText(context, answer, Toast.LENGTH_LONG).show();
                 }
-            }
-            int answer = message;
-            if (tell) {
-                main.post(() -> Toast.makeText(context, answer, Toast.LENGTH_LONG).show());
-            }
+                after.done(done);
+            });
         }, "Report").start();
     }
 
     /** Without signing in here: GitHub's own pages, which ask for it. */
-    private static void openGitHub(Activity activity, File report, String comment) {
+    private static void openGitHub(Activity activity, String all, String comment) {
         GitHub gitHub = new GitHub(activity);
-        String all = text(activity, report);
-        report.delete();
         new Thread(() -> {
             String page = gitHub.findPage(id(all));
             for (String text = all; page == null || page.length() > MAX_URL;
@@ -462,8 +574,7 @@ final class CrashReports {
         }, "Report").start();
     }
 
-    private static void share(Activity activity, File report, String comment) {
-        String text = text(activity, report);
+    private static void share(Activity activity, String text, String comment) {
         start(activity, Intent.createChooser(new Intent(Intent.ACTION_SEND)
             .setType("text/plain")
             .putExtra(Intent.EXTRA_SUBJECT, title(text))

@@ -14,9 +14,10 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
- * Files problem reports as issues, in the name of the player, who signs in to GitHub for that in
- * the browser ("device flow"): this app never sees a password. What it gets is a token that can
- * only write issues, and only in the repository where the GitHub App is installed (README.md).
+ * Files problem reports as issues, in the name of the player. With a GitHub App set up (REPORTS.md)
+ * the player signs in to GitHub in the browser ("device flow"), and what this app gets is a token
+ * that can only write issues, and only in the repository where the App is installed. Without one,
+ * the player pastes a token of their own. This app never sees a password.
  * Everything here waits for the network; not for the UI thread.
  */
 final class GitHub {
@@ -26,6 +27,13 @@ final class GitHub {
     static final class SignInNeeded extends Exception {
         SignInNeeded() {
             super("Not signed in");
+        }
+    }
+
+    /** A write GitHub turned down: most likely a token without the permission. */
+    static final class Refused extends IOException {
+        Refused(int status) {
+            super("GitHub: " + status);
         }
     }
 
@@ -64,9 +72,37 @@ final class GitHub {
         return hasRepository() && !client.isEmpty();
     }
 
+    String repository() {
+        return repository;
+    }
+
     /** Null if not signed in. */
     String login() {
-        return canSignIn() && !CrashReports.load(context, TOKEN).isEmpty() ? CrashReports.load(context, LOGIN) : null;
+        return hasRepository() && !CrashReports.load(context, TOKEN).isEmpty()
+            ? CrashReports.load(context, LOGIN) : null;
+    }
+
+    /** GitHub's page for making a token. */
+    String tokenPage(boolean fineGrained) {
+        return site + (fineGrained ? "/settings/personal-access-tokens/new"
+            : "/settings/tokens/new?scopes=public_repo&description=Shandalar%20reports");
+    }
+
+    /** Keeps a token the player made. Their name, or null if GitHub does not take the token. */
+    String useToken(String token) throws IOException, JSONException {
+        HttpURLConnection connection = open(api + "/user", "GET");
+        try {
+            connection.setRequestProperty("Accept", "application/vnd.github+json");
+            connection.setRequestProperty("Authorization", "Bearer " + token);
+            if (connection.getResponseCode() != 200) {
+                return null;
+            }
+            String name = new JSONObject(read(connection.getInputStream())).getString("login");
+            CrashReports.save(context, TOKEN, token, REFRESH, "", LOGIN, name);
+            return name;
+        } finally {
+            connection.disconnect();
+        }
     }
 
     void signOut() {
@@ -249,6 +285,9 @@ final class GitHub {
                         throw new SignInNeeded();
                     }
                     continue;
+                }
+                if (!method.equals("GET") && (status == 403 || status == 404)) {
+                    throw new Refused(status);
                 }
                 if (status / 100 != 2) {
                     throw new IOException("GitHub: " + status);

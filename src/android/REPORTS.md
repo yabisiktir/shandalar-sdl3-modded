@@ -27,8 +27,13 @@ the next start.
 
    and the same before `./build-ios.sh`.
 
-Without the client ID, the app opens GitHub's page for a new issue in the browser,
-filled in. Without the repository, players can only share the text.
+Without the client ID, each player can paste a personal access token of their own
+and the app files the issue with it: a fine-grained token with *Issues: Read and
+write* for the owner of the repository, a classic `public_repo` token for anyone
+else. It is kept in the keychain on iOS, and in the app's private files, outside
+backups, on Android. Opening GitHub's page for a new issue in the browser, filled
+in, remains as a choice. Without the repository, players can only share the text.
+Sharing the text stays available next to filing a ticket.
 
 ## One issue for one problem
 
