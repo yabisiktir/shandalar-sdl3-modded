@@ -47,6 +47,55 @@ extern char g_big_card_choice_window_text_buffer[0xc8];
 
 int big_card_choice_item_is_enabled(HWND hwnd, int item);
 
+/* The window the button went down in. A release without it belongs to the
+ * click that opened the dialog, and must not choose what is below it. */
+static HWND g_big_card_choice_pressed;
+
+/* Where the choices are, for drawing them and for finding the one clicked:
+ * the first one's top, the height of each and that of its text. */
+static void big_card_choice_layout(HWND hwnd, HDC dc, int count, int *first_top,
+                                   int *row_height, int *text_height)
+{
+  char text[500];
+  TEXTMETRICA metrics;
+  RECT rect;
+
+  GetWindowTextA(hwnd, text, sizeof(text));
+  GetClientRect(hwnd, &rect);
+  *first_top = rect.top + DrawTextA(dc, text, -1, &rect, DT_CALCRECT | DT_WORDBREAK) + 20;
+  GetTextMetricsA(dc, &metrics);
+  *text_height = metrics.tmHeight + metrics.tmExternalLeading +
+                 (metrics.tmHeight * 10) / 100;
+  *row_height = *text_height;
+#ifdef SHANDALAR_MOBILE
+  /* High enough for a finger, as far as they all fit in the dialog, above the
+   * small card if there is one. */
+  {
+    const int wanted = 84; /* 44 points on an iPhone */
+    HWND parent = GetParent(hwnd);
+    HWND small_card = GetDlgItem(parent, 1);
+    RECT limit;
+    RECT own;
+
+    GetWindowRect(hwnd, &own);
+    GetWindowRect(parent, &limit);
+    if (small_card != NULL)
+    {
+      RECT card;
+      GetWindowRect(small_card, &card);
+      limit.bottom = card.top;
+    }
+    else
+      limit.bottom -= own.top - limit.top;
+    if (count > 0)
+      *row_height = max(*text_height,
+                        min(wanted, (int)(limit.bottom - own.top - *first_top) / count));
+  }
+#else
+  (void)count;
+#endif
+}
+
 // FUNCTION: MAGIC 0x00507e37
 // FUNCTION: SHANDALAR 0x004c6b35
 int register_MAGICGAME_BigCardChoiceClass(LPCSTR class_name)
@@ -94,28 +143,25 @@ LRESULT CALLBACK wndproc_MAGICGAME_BigCardChoiceClass(HWND hwnd, UINT msg, WPARA
   COLORREF selected_text_color;
   COLORREF selected_color;
   char text[500];
-  TEXTMETRICA metrics;
   COLORREF disabled_color;
   RECT rect; // ebp - 0xd0
   COLORREF shadow_color;
   char *item_text; // ebp - 0xbc
-  int title_height;
+  int text_height;
+  int text_x;
+  int text_y;
   RECT before_drag_rect;
   int mouse_line_height; // ebp - 0xa4
-  RECT mouse_selection_rect;
   int mouse_x;
   int mouse_y;
   HDC mouse_dc;
   int new_selected; // ebp - 0x84
-  int mouse_index;  // ebp - 0x80
   int mouse_item_y; // ebp - 0x7c
   int was_dragged;
-  TEXTMETRICA mouse_metrics;
   RECT after_drag_rect;
   RECT child_rect;
   RECT parent_rect;
   HDC parent_dc;
-  RECT mouse_rect;
   int command_selected;
   union
   {
@@ -144,6 +190,7 @@ LRESULT CALLBACK wndproc_MAGICGAME_BigCardChoiceClass(HWND hwnd, UINT msg, WPARA
     return 0;
 
   case WM_CREATE:
+    g_big_card_choice_pressed = NULL;
     font = 0;
     SetWindowLongPtrA(hwnd, BIGCARD_CHOICE_FONT_WINDOW_LONG_OFFSET, (LONG_PTR)font);
     items = (char *)malloc(0x3e8);
@@ -299,6 +346,21 @@ LRESULT CALLBACK wndproc_MAGICGAME_BigCardChoiceClass(HWND hwnd, UINT msg, WPARA
     font = (HFONT)GetWindowLongPtrA(hwnd, BIGCARD_CHOICE_FONT_WINDOW_LONG_OFFSET);
     selected = GetWindowLongA(hwnd, BIGCARD_CHOICE_SELECTED_WINDOW_LONG_OFFSET);
     mode = GetWindowLongA(hwnd, BIGCARD_CHOICE_MODE_WINDOW_LONG_OFFSET);
+    if (msg == WM_LBUTTONUP)
+    {
+      if (g_big_card_choice_pressed != hwnd)
+        return 0;
+      g_big_card_choice_pressed = NULL;
+    }
+#ifdef SHANDALAR_MOBILE
+    /* A finger chooses where it lifts, and a small slip must not drag the
+     * dialog instead. */
+    if (msg == WM_LBUTTONDOWN && mode != 0 && count > 0)
+    {
+      g_big_card_choice_pressed = hwnd;
+      msg = WM_MOUSEMOVE;
+    }
+#endif
     if (msg == WM_LBUTTONDOWN)
     {
       GetWindowRect(GetParent(hwnd), &before_drag_rect);
@@ -348,22 +410,14 @@ LRESULT CALLBACK wndproc_MAGICGAME_BigCardChoiceClass(HWND hwnd, UINT msg, WPARA
         mouse_dc = GetDC(hwnd);
         ApplyCardArtPaletteToDc(mouse_dc);
         SelectObject(mouse_dc, font);
-        GetTextMetricsA(mouse_dc, &mouse_metrics);
-        mouse_line_height = mouse_metrics.tmHeight + mouse_metrics.tmExternalLeading;
+        big_card_choice_layout(hwnd, mouse_dc, count, &mouse_item_y, &mouse_line_height,
+                               &text_height);
         ReleaseDC(hwnd, mouse_dc);
         new_selected = 0;
-        GetClientRect(hwnd, &mouse_rect);
-        mouse_item_y = mouse_rect.bottom - mouse_line_height;
-        for (mouse_index = count; mouse_index > 0 && new_selected == 0; mouse_item_y -= mouse_line_height, mouse_index--)
-        {
-          if (mouse_item_y < mouse_y)
-          {
-            new_selected = mouse_index;
-            SetRect(&mouse_selection_rect, 0, mouse_item_y,
-                    mouse_rect.right, mouse_item_y + mouse_line_height);
-          }
-        }
-        if (big_card_choice_item_is_enabled(hwnd, new_selected - 1))
+        if (mouse_y >= mouse_item_y &&
+            (mouse_y - mouse_item_y) / mouse_line_height < count)
+          new_selected = (mouse_y - mouse_item_y) / mouse_line_height + 1;
+        if (new_selected > 0 && big_card_choice_item_is_enabled(hwnd, new_selected - 1))
         {
           selected = new_selected - 1;
           SetWindowLongA(hwnd, BIGCARD_CHOICE_SELECTED_WINDOW_LONG_OFFSET, selected);
@@ -409,13 +463,9 @@ LRESULT CALLBACK wndproc_MAGICGAME_BigCardChoiceClass(HWND hwnd, UINT msg, WPARA
       OffsetRect(&rect, -1, -1);
       SetTextColor(paint_dc, title_color);
       DrawTextA(paint_dc, text, -1, &rect, DT_WORDBREAK);
-      title_height = DrawTextA(paint_dc, text, -1, &rect, DT_CALCRECT | DT_WORDBREAK);
       if (count != 0)
       {
-        item_y = rect.top + title_height + 20;
-        GetTextMetricsA(paint_dc, &metrics);
-        line_height = metrics.tmHeight + metrics.tmExternalLeading +
-                      (metrics.tmHeight * 10) / 100;
+        big_card_choice_layout(hwnd, paint_dc, count, &item_y, &line_height, &text_height);
         SetBkMode(paint_dc, TRANSPARENT);
         for (index = 0; index < count; index++)
         {
@@ -466,10 +516,23 @@ LRESULT CALLBACK wndproc_MAGICGAME_BigCardChoiceClass(HWND hwnd, UINT msg, WPARA
             }
           }
 
+          text_x = rect.left;
+          text_y = item_y + (line_height - text_height) / 2;
+#ifdef SHANDALAR_MOBILE
+          /* A frame shows how far the choice reaches. */
+          if (mode != 0)
+          {
+            HBRUSH frame = CreateSolidBrush(color);
+            SetRect(&selection_rect, rect.left, item_y + 1, rect.right, item_y + line_height - 1);
+            FrameRect(paint_dc, &selection_rect, frame);
+            DeleteObject(frame);
+            text_x += 8;
+          }
+#endif
           SetTextColor(paint_dc, shadow_color);
-          TextOutA(paint_dc, rect.left + 1, item_y + 1, item_text, strlen(item_text));
+          TextOutA(paint_dc, text_x + 1, text_y + 1, item_text, strlen(item_text));
           SetTextColor(paint_dc, color);
-          TextOutA(paint_dc, rect.left, item_y, item_text, strlen(item_text));
+          TextOutA(paint_dc, text_x, text_y, item_text, strlen(item_text));
           item_y += line_height;
           item_text += strlen(item_text) + 1;
         }

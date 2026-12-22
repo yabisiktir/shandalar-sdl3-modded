@@ -122,7 +122,11 @@ static HWND create_duel_dialog(HINSTANCE instance, LPCSTR template_name,
   HWND dialog;
   static const ControlSpec d220[] = {
       C(CT_STATIC,1101,27,11,113,56,0), C(CT_EDIT,1100,64,71,40,16,WS_BORDER),
+#ifdef SHANDALAR_MOBILE /* wide: "-" and "+" side by side */
+      C(CT_UPDOWN,1103,104,71,40,16,0),
+#else
       C(CT_UPDOWN,1103,104,71,16,16,0),
+#endif
       C(CT_BUTTON,IDOK,27,95,50,14,OWNER), C(CT_BUTTON,IDCANCEL,88,95,50,14,OWNER)};
   static const ControlSpec d222[] = {
       C(CT_ICON,1120,85,33,20,22,0), C(CT_ICON,1122,136,73,20,22,0),
@@ -133,7 +137,12 @@ static HWND create_duel_dialog(HINSTANCE instance, LPCSTR template_name,
       C(CT_STATIC,1130,23,97,39,8,SS_CENTER), C(CT_STATIC,1131,73,104,47,8,SS_CENTER),
       C(CT_STATIC,1133,13,7,165,8,0), C(CT_BUTTON,IDOK,40,182,46,14,OWNER),
       C(CT_BUTTON,IDCANCEL,103,182,46,14,OWNER)};
+  /* The choice of an ability; larger on phones, for higher rows. */
+#ifdef SHANDALAR_MOBILE
+  static const ControlSpec d223[] = {C(CT_BIGCHOICE,1021,139,8,138,122,0)};
+#else
   static const ControlSpec d223[] = {C(CT_BIGCHOICE,1021,111,7,102,98,0)};
+#endif
   static const ControlSpec d224[] = {
       C(CT_FULLCARD,1030,7,7,182,244,0), C(CT_BUTTON,-1,206,7,45,90,GROUP),
       C(CT_BUTTON,1032,210,17,34,10,RADIO|WS_GROUP), C(CT_BUTTON,1033,210,28,30,10,RADIO),
@@ -202,7 +211,12 @@ static HWND create_duel_dialog(HINSTANCE instance, LPCSTR template_name,
 #define D(n,w,h) do { specs=d##n; count=sizeof(d##n)/sizeof(d##n[0]); width=w; height=h; } while (0)
   switch (id) {
   case 220: D(220,186,116); break; case 222: D(222,193,206); break;
-  case 223: D(223,220,169); break; case 224: D(224,363,258); title="Browse (pick a card)"; style |= WS_CAPTION | WS_SYSMENU; break;
+#ifdef SHANDALAR_MOBILE
+  case 223: D(223,285,211); break;
+#else
+  case 223: D(223,220,169); break;
+#endif
+  case 224: D(224,363,258); title="Browse (pick a card)"; style |= WS_CAPTION | WS_SYSMENU; break;
   case 225: D(225,180,233); break; case 227: D(227,316,206); break;
   case 233: width=181; height=79; title="<title>"; style |= WS_CAPTION | WS_SYSMENU; break;
   case 234: D(234,264,162); break; case 235: D(235,132,207); break;
