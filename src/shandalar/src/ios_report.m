@@ -70,7 +70,10 @@ static NSString *read_text(NSString *path)
   return data ? [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] ?: @"" : @"";
 }
 
-/* The GitHub sign-in, in the keychain. */
+/* The GitHub sign-in, in the keychain; also kept in memory until the game
+ * closes, for a host whose keychain does not take it. */
+static NSMutableDictionary *g_remembered;
+
 static NSDictionary *keychain_query(NSString *name)
 {
   return @{(__bridge id)kSecClass : (__bridge id)kSecClassGenericPassword,
@@ -80,6 +83,8 @@ static NSDictionary *keychain_query(NSString *name)
 
 static NSString *load(NSString *name)
 {
+  if (g_remembered[name])
+    return g_remembered[name];
   NSMutableDictionary *query = [keychain_query(name) mutableCopy];
   query[(__bridge id)kSecReturnData] = @YES;
   CFTypeRef found = NULL;
@@ -91,6 +96,9 @@ static NSString *load(NSString *name)
 
 static void save(NSString *name, NSString *value)
 {
+  if (!g_remembered)
+    g_remembered = [NSMutableDictionary dictionary];
+  g_remembered[name] = value ?: @"";
   SecItemDelete((__bridge CFDictionaryRef)keychain_query(name));
   if (value.length == 0)
     return;
@@ -107,7 +115,7 @@ static BOOL always(void)
 
 static NSString *login(void)
 {
-  return repository().length && client().length && load(@"token").length ? load(@"login") : nil;
+  return repository().length && load(@"token").length ? load(@"login") : nil;
 }
 
 static void sign_out(void)
@@ -437,6 +445,9 @@ static BOOL renew(void)
   return YES;
 }
 
+/* The status of the last write GitHub turned down. */
+static NSInteger g_refused;
+
 /* Nil on failure; *signIn when the player must sign in again. */
 static id request(NSString *method, NSString *path, NSDictionary *payload, BOOL *signIn)
 {
@@ -460,7 +471,11 @@ static id request(NSString *method, NSString *path, NSDictionary *payload, BOOL 
       *signIn = YES;
       return nil;
     }
-    return status / 100 == 2 ? (json(answer) ?: @{}) : nil;
+    if (status / 100 == 2)
+      return json(answer) ?: @{};
+    if (![method isEqualToString:@"GET"])
+      g_refused = status;
+    return nil;
   }
   return nil;
 }
@@ -588,9 +603,168 @@ static id busy(NSString *message, id (^work)(void))
   return result;
 }
 
+/* Without a GitHub App to sign in with, the player pastes a token of their
+ * own, made on GitHub. */
+@interface ShandalarTokenView : UIViewController
+@property(nonatomic) UITextField *field;
+@property(nonatomic) BOOL done;
+@property(nonatomic) BOOL signedIn;
+@property(nonatomic) BOOL saving;
+@property(nonatomic) UIStackView *create; /* the two "create" buttons */
+@end
+
+@implementation ShandalarTokenView
+- (UIButton *)button:(NSString *)title filled:(BOOL)filled action:(SEL)action
+{
+  UIButtonConfiguration *look =
+      filled ? [UIButtonConfiguration filledButtonConfiguration] : [UIButtonConfiguration grayButtonConfiguration];
+  look.title = title;
+  UIButton *button = [UIButton buttonWithConfiguration:look primaryAction:nil];
+  [button addTarget:self action:action forControlEvents:UIControlEventTouchUpInside];
+  return button;
+}
+
+- (void)viewDidLoad
+{
+  [super viewDidLoad];
+  self.view.backgroundColor = UIColor.systemBackgroundColor;
+  self.title = @"GitHub token";
+  self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"Cancel" style:UIBarButtonItemStylePlain
+                                                                          target:self action:@selector(cancel)];
+  UILabel *explain = [UILabel new];
+  explain.numberOfLines = 0;
+  explain.text = [NSString stringWithFormat:
+      @"To send tickets from the game, paste a GitHub token of your own. It stays on this device and is sent only "
+      @"to GitHub.\n\nIf %@ is yours: a fine-grained token for only that repository, with Issues: Read and write."
+      @"\n\nOtherwise: a classic token with only public_repo. It can write to all your public repositories; GitHub "
+      @"has nothing narrower for someone else's.", repository()];
+  self.field = [UITextField new];
+  self.field.placeholder = @"Paste the token here";
+  self.field.secureTextEntry = YES;
+  self.field.autocorrectionType = UITextAutocorrectionTypeNo;
+  self.field.autocapitalizationType = UITextAutocapitalizationTypeNone;
+  self.field.borderStyle = UITextBorderStyleRoundedRect;
+  self.field.clearButtonMode = UITextFieldViewModeWhileEditing;
+  self.create = [[UIStackView alloc] initWithArrangedSubviews:@[
+    [self button:@"Create a fine-grained token" filled:NO action:@selector(fineGrained)],
+    [self button:@"Create a classic token" filled:NO action:@selector(classic)]
+  ]];
+  self.create.spacing = 12;
+  self.create.distribution = UIStackViewDistributionFillEqually;
+  /* Save beside the field: below it, a phone held sideways does not show it. */
+  UIButton *keep_it = [self button:@"Save token" filled:YES action:@selector(store)];
+  [keep_it setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+  [keep_it setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+  UIStackView *paste = [[UIStackView alloc] initWithArrangedSubviews:@[ self.field, keep_it ]];
+  paste.spacing = 12;
+  UIStackView *column = [[UIStackView alloc] initWithArrangedSubviews:@[ explain, self.create, paste ]];
+  column.axis = UILayoutConstraintAxisVertical;
+  column.spacing = 12;
+  column.translatesAutoresizingMaskIntoConstraints = NO;
+  UIScrollView *scroll = [UIScrollView new];
+  scroll.translatesAutoresizingMaskIntoConstraints = NO;
+  scroll.keyboardDismissMode = UIScrollViewKeyboardDismissModeOnDrag;
+  [scroll addSubview:column];
+  [self.view addSubview:scroll];
+  UILayoutGuide *safe = self.view.safeAreaLayoutGuide;
+  [NSLayoutConstraint activateConstraints:@[
+    [scroll.topAnchor constraintEqualToAnchor:safe.topAnchor],
+    [scroll.bottomAnchor constraintEqualToAnchor:self.view.keyboardLayoutGuide.topAnchor],
+    [scroll.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor constant:20],
+    [scroll.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-20],
+    [column.topAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.topAnchor constant:12],
+    [column.bottomAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.bottomAnchor constant:-12],
+    [column.leadingAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.leadingAnchor],
+    [column.trailingAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.trailingAnchor],
+    [column.widthAnchor constraintEqualToAnchor:scroll.frameLayoutGuide.widthAnchor],
+  ]];
+}
+
+- (void)viewWillLayoutSubviews
+{
+  [super viewWillLayoutSubviews];
+  self.create.axis = self.view.bounds.size.width > 500 ? UILayoutConstraintAxisHorizontal
+                                                       : UILayoutConstraintAxisVertical;
+}
+
+- (void)open:(NSString *)path
+{
+  [UIApplication.sharedApplication openURL:[NSURL URLWithString:[site() stringByAppendingString:path]]
+                                   options:@{}
+                         completionHandler:nil];
+}
+
+- (void)fineGrained
+{
+  [self open:@"/settings/personal-access-tokens/new"];
+}
+
+- (void)classic
+{
+  [self open:@"/settings/tokens/new?scopes=public_repo&description=Shandalar%20reports"];
+}
+
+- (void)finish
+{
+  [self.navigationController dismissViewControllerAnimated:YES completion:^{ self.done = YES; }];
+}
+
+- (void)cancel
+{
+  [self finish];
+}
+
+- (void)store
+{
+  NSString *token = [self.field.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+  if (token.length == 0 || self.saving)
+    return;
+  self.saving = YES;
+  [self.field resignFirstResponder];
+  /* Out of the button's handler, by a timer and not the main queue: busy()
+   * waits for the main queue, which cannot run while one of its blocks does. */
+  [self performSelector:@selector(check:) withObject:token afterDelay:0];
+}
+
+- (void)check:(NSString *)token
+{
+  NSDictionary *user = busy(@"Checking the token…", ^id {
+    NSInteger status = 0;
+    NSData *answer = http(@"GET", [api() stringByAppendingString:@"/user"],
+                          @{@"Accept" : @"application/vnd.github+json",
+                            @"Authorization" : [@"Bearer " stringByAppendingString:token]},
+                          nil, &status);
+    return status == 200 ? json(answer) : nil;
+  });
+  self.saving = NO;
+  if (![user isKindOfClass:NSDictionary.class] || ![user[@"login"] isKindOfClass:NSString.class]) {
+    say(@"That token did not work", @"Check that it was copied whole and has not expired.");
+    return;
+  }
+  save(@"token", token);
+  save(@"refresh", @"");
+  save(@"login", user[@"login"]);
+  self.signedIn = YES;
+  [self finish];
+}
+@end
+
+static BOOL sign_in_with_token(void)
+{
+  ShandalarTokenView *view = [ShandalarTokenView new];
+  UINavigationController *navigation = [[UINavigationController alloc] initWithRootViewController:view];
+  navigation.modalPresentationStyle = UIModalPresentationFormSheet;
+  navigation.modalInPresentation = YES;
+  [shandalar_ios_top() presentViewController:navigation animated:YES completion:nil];
+  shandalar_ios_wait_until(^{ return view.done; });
+  return view.signedIn;
+}
+
 /* Signs the player in to GitHub; NO if they gave up. */
 static BOOL sign_in(void)
 {
+  if (client().length == 0)
+    return sign_in_with_token();
   NSDictionary *code = busy(@"One moment…", ^id {
     return form(@"/login/device/code", @{@"client_id" : client()});
   });
@@ -673,6 +847,7 @@ static BOOL sign_in(void)
 static BOOL send_report(NSString *path, NSString *comment, BOOL quietly)
 {
   NSString *text = report_text(path);
+  g_refused = 0;
   for (;;) {
     NSNumber *result = quietly ? @(file_issue(text, comment)) : busy(@"Sending…", ^id { return @(file_issue(text, comment)); });
     switch (result.integerValue) {
@@ -689,14 +864,21 @@ static BOOL send_report(NSString *path, NSString *comment, BOOL quietly)
         return NO;
       continue;
     default:
-      if (!quietly)
+      if (!quietly && (g_refused == 403 || g_refused == 404)) {
+        /* Most likely a token without the permission: let them give another. */
+        sign_out();
+        say(@"GitHub refused the ticket", [NSString stringWithFormat:
+            @"Check that the token may write issues on %@, then try again.", repository()]);
+      } else if (!quietly)
         say(@"The report could not be sent now", @"The game will offer it again next time.");
       return NO;
     }
   }
 }
 
-static void open_github(NSString *path, NSString *comment)
+/* Opens GitHub's new-issue page (or the known problem) in the browser; NO if
+ * it could not be opened. The report stays until its window is closed. */
+static BOOL open_github(NSString *path, NSString *comment)
 {
   NSString *all = report_text(path);
   NSString *key = problem_id(all);
@@ -710,8 +892,18 @@ static void open_github(NSString *path, NSString *comment)
     page = [NSString stringWithFormat:@"%@/%@/issues/new?title=%@&body=%@", site(), repository(),
                                       [title(all) stringByAddingPercentEncodingWithAllowedCharacters:allowed],
                                       [body(text, comment) stringByAddingPercentEncodingWithAllowedCharacters:allowed]];
-  [NSFileManager.defaultManager removeItemAtPath:path error:nil];
-  [UIApplication.sharedApplication openURL:[NSURL URLWithString:page] options:@{} completionHandler:nil];
+  __block BOOL done = NO;
+  __block BOOL opened = NO;
+  [UIApplication.sharedApplication openURL:[NSURL URLWithString:page]
+                                   options:@{}
+                         completionHandler:^(BOOL success) {
+                           opened = success;
+                           done = YES;
+                         }];
+  shandalar_ios_wait_until(^{ return done; });
+  if (!opened)
+    say(@"GitHub could not be opened", @"You can share the report instead.");
+  return opened;
 }
 
 /* The report window: what happened, a comment, what is in it, and the choices. */
@@ -721,6 +913,14 @@ static void open_github(NSString *path, NSString *comment)
 @property(nonatomic) UITextView *contents;
 @property(nonatomic) NSString *choice;
 @property(nonatomic) BOOL done;
+@property(nonatomic) UIButton *ticket;
+@property(nonatomic) UIButton *browser;
+@property(nonatomic) UIStackView *choices; /* the ticket and share buttons */
+@property(nonatomic) BOOL shared;
+/* A ticket was asked for and did not go: keep the report for next time. */
+@property(nonatomic) BOOL failed;
+- (void)ticketDone:(BOOL)sent;
+- (void)browserDone:(BOOL)opened;
 @end
 
 @implementation ShandalarReportView
@@ -728,7 +928,7 @@ static void open_github(NSString *path, NSString *comment)
 {
   [super viewDidLoad];
   NSString *kind = kind_of(self.path);
-  BOOL signs = repository().length && client().length;
+  BOOL signs = repository().length && (client().length || login());
   self.view.backgroundColor = UIColor.systemBackgroundColor;
   self.title = [kind isEqual:@"crash"] ? @"The game closed unexpectedly"
                : [kind isEqual:@"freeze"] ? @"The game stopped responding" : @"Report a problem";
@@ -736,8 +936,8 @@ static void open_github(NSString *path, NSString *comment)
   explain.numberOfLines = 0;
   explain.text = repository().length
       ? @"This report helps to fix the problem. It says what the game was doing and what kind of device this is, "
-        @"and nothing about you. It becomes a public ticket on GitHub under your GitHub name, so please do not "
-        @"write anything private."
+        @"and nothing about you. You can make it a public ticket on GitHub under your GitHub name, share it "
+        @"as text, or both, so please do not write anything private."
       : @"This report helps to fix the problem. It says what the game was doing and what kind of device this is, "
         @"and nothing about you. Share it with whoever gave you the game.";
   UILabel *ask = [UILabel new];
@@ -747,8 +947,36 @@ static void open_github(NSString *path, NSString *comment)
   self.comment.layer.borderColor = UIColor.separatorColor.CGColor;
   self.comment.layer.borderWidth = 1;
   self.comment.layer.cornerRadius = 6;
-  [self.comment.heightAnchor constraintEqualToConstant:80].active = YES;
+  [self.comment.heightAnchor constraintEqualToConstant:56].active = YES;
   NSMutableArray *rows = [@[ explain, ask, self.comment ] mutableCopy];
+  /* Both in the window, not the top bar, where a narrow screen hid one; side
+   * by side when there is room, so that neither is below the screen's edge. */
+  self.choices = [UIStackView new];
+  self.choices.spacing = 12;
+  self.choices.distribution = UIStackViewDistributionFillEqually;
+  [rows addObject:self.choices];
+  if (repository().length) {
+    UIButtonConfiguration *look = [UIButtonConfiguration filledButtonConfiguration];
+    look.title = login() ? @"Send as a ticket" : client().length ? @"Sign in and send a ticket"
+                                                                 : @"Add a GitHub token and send a ticket";
+    self.ticket = [UIButton buttonWithConfiguration:look primaryAction:nil];
+    [self.ticket addTarget:self action:@selector(send) forControlEvents:UIControlEventTouchUpInside];
+    [self.choices addArrangedSubview:self.ticket];
+  }
+  UIButtonConfiguration *plain = [UIButtonConfiguration grayButtonConfiguration];
+  plain.title = @"Share as text";
+  plain.image = [UIImage systemImageNamed:@"square.and.arrow.up"];
+  plain.imagePadding = 6;
+  UIButton *share = [UIButton buttonWithConfiguration:plain primaryAction:nil];
+  [share addTarget:self action:@selector(share:) forControlEvents:UIControlEventTouchUpInside];
+  [self.choices addArrangedSubview:share];
+  if (repository().length && !signs) {
+    UIButtonConfiguration *look = [UIButtonConfiguration grayButtonConfiguration];
+    look.title = @"Write the ticket in the browser instead";
+    self.browser = [UIButton buttonWithConfiguration:look primaryAction:nil];
+    [self.browser addTarget:self action:@selector(browse) forControlEvents:UIControlEventTouchUpInside];
+    [rows addObject:self.browser];
+  }
   if (signs) {
     UISwitch *always_switch = [UISwitch new];
     always_switch.on = always();
@@ -802,12 +1030,13 @@ static void open_github(NSString *path, NSString *comment)
   ]];
   self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"Don't send" style:UIBarButtonItemStylePlain
                                                                           target:self action:@selector(skip)];
-  NSString *send = signs ? (login() ? @"Send" : @"Sign in and send") : repository().length ? @"Open on GitHub" : nil;
-  NSMutableArray *right = [NSMutableArray array];
-  if (send)
-    [right addObject:[[UIBarButtonItem alloc] initWithTitle:send style:UIBarButtonItemStyleDone target:self action:@selector(send)]];
-  [right addObject:[[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemAction target:self action:@selector(share:)]];
-  self.navigationItem.rightBarButtonItems = right;
+}
+
+- (void)viewWillLayoutSubviews
+{
+  [super viewWillLayoutSubviews];
+  self.choices.axis = self.view.bounds.size.width > 500 ? UILayoutConstraintAxisHorizontal
+                                                        : UILayoutConstraintAxisVertical;
 }
 
 - (void)alwaysChanged:(UISwitch *)box
@@ -840,21 +1069,59 @@ static void open_github(NSString *path, NSString *comment)
 
 - (void)send
 {
-  [self finish:@"send"];
+  /* The window stays, so the report can also be shared. */
+  self.choice = @"ticket";
+  self.done = YES;
 }
 
-- (void)share:(UIBarButtonItem *)item
+- (void)browse
 {
-  NSString *text = report_text(self.path);
+  self.choice = @"browser";
+  self.done = YES;
+}
+
+- (void)used
+{
+  self.navigationItem.leftBarButtonItem.title = @"Done";
+}
+
+- (void)ticketDone:(BOOL)sent
+{
+  self.failed = !sent;
+  if (!sent)
+    return;
+  [self used];
+  UIButtonConfiguration *look = self.ticket.configuration;
+  look.title = @"Ticket sent";
+  self.ticket.configuration = look;
+  self.ticket.enabled = NO;
+  self.browser.hidden = YES; /* the report has gone */
+}
+
+- (void)browserDone:(BOOL)opened
+{
+  if (!opened)
+    return;
+  self.failed = NO;
+  [self used];
+}
+
+- (void)share:(UIButton *)button
+{
+  /* As read when the window opened: a sent ticket removes the file. */
+  NSString *text = self.contents.text;
   UIActivityViewController *sheet =
       [[UIActivityViewController alloc] initWithActivityItems:@[ body(text, self.comment.text) ] applicationActivities:nil];
-  sheet.popoverPresentationController.barButtonItem = item;
+  sheet.popoverPresentationController.sourceView = button;
+  sheet.popoverPresentationController.sourceRect = button.bounds;
   sheet.completionWithItemsHandler = ^(UIActivityType type, BOOL completed, NSArray *items, NSError *error) {
     (void)type;
     (void)items;
     (void)error;
-    if (completed)
-      [self finish:@"shared"];
+    if (completed) {
+      self.shared = YES;
+      [self used];
+    }
   };
   [self presentViewController:sheet animated:YES completion:nil];
 }
@@ -869,16 +1136,19 @@ static void ask(NSString *path)
   navigation.modalPresentationStyle = UIModalPresentationFormSheet;
   navigation.modalInPresentation = YES;
   [shandalar_ios_top() presentViewController:navigation animated:YES completion:nil];
-  shandalar_ios_wait_until(^{ return view.done; });
-  NSString *comment = view.comment.text ?: @"";
-  if ([view.choice isEqual:@"send"]) {
-    if (client().length)
-      send_report(path, comment, NO);
+  for (;;) {
+    view.done = NO;
+    shandalar_ios_wait_until(^{ return view.done; });
+    NSString *comment = view.comment.text ?: @"";
+    if ([view.choice isEqual:@"ticket"])
+      [view ticketDone:send_report(path, comment, NO)];
+    else if ([view.choice isEqual:@"browser"])
+      [view browserDone:open_github(path, comment)];
     else
-      open_github(path, comment);
-  } else {
-    [NSFileManager.defaultManager removeItemAtPath:path error:nil];
+      break;
   }
+  if (!view.failed || view.shared)
+    [NSFileManager.defaultManager removeItemAtPath:path error:nil];
 }
 
 void shandalar_ios_offer_reports(void)
