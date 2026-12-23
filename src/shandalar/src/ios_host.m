@@ -537,24 +537,27 @@ static void install_landscape_button(UIWindow *window)
 
 - (void)apply
 {
-  if (g_manual_landscape)
-    return;
   UIView *view = self.view;
+  /* All in the window's coordinates, where a turned view lies on its side. */
   CGSize size = view.bounds.size;
+  CGAffineTransform turn = CGAffineTransformIdentity;
+  if (g_manual_landscape) {
+    size = CGSizeMake(size.height, size.width);
+    turn = CGAffineTransformMakeRotation(g_manual_direction * M_PI_2);
+  }
   CGPoint offset = self.offset;
   offset.x = MAX(size.width * (1 - self.scale), MIN(0, offset.x));
   offset.y = MAX(size.height * (1 - self.scale), MIN(0, offset.y));
   self.offset = offset;
   /* Transforms turn about the view's centre; this keeps them at the top left. */
-  view.transform = CGAffineTransformMake(self.scale, 0, 0, self.scale,
-                                         offset.x - size.width * (1 - self.scale) / 2,
-                                         offset.y - size.height * (1 - self.scale) / 2);
+  view.transform = CGAffineTransformConcat(
+      turn, CGAffineTransformMake(self.scale, 0, 0, self.scale,
+                                  offset.x - size.width * (1 - self.scale) / 2,
+                                  offset.y - size.height * (1 - self.scale) / 2));
 }
 
 - (void)pinched:(UIPinchGestureRecognizer *)pinch
 {
-  if (g_manual_landscape)
-    return; /* no zoom while turned */
   UIView *on = self.view.superview;
   CGPoint centre = [pinch locationInView:on];
   CGFloat old = self.scale;
@@ -570,8 +573,6 @@ static void install_landscape_button(UIWindow *window)
 
 - (void)moved:(UIPanGestureRecognizer *)pan
 {
-  if (g_manual_landscape)
-    return;
   CGPoint by = [pan translationInView:self.view.superview];
   [pan setTranslation:CGPointZero inView:self.view.superview];
   self.offset = CGPointMake(self.offset.x + by.x, self.offset.y + by.y);
