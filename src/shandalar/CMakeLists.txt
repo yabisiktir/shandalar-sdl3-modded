@@ -308,6 +308,7 @@ target_sources(magic-duel PRIVATE
   src/sdl_main.c
   src/magic_shell_host.c
   src/settings_ui.cpp
+  src/adventure_imgui.cpp
   ../deckdll/src/checks.c
   ${SHANDALAR_MAGIC_SHELL_SOURCES}
   ../magic/src/magic_shell_port.c

@@ -986,7 +986,7 @@ void adventure_run_dialog(AdventureDialogDraw draw, void *state)
   g_dialog_draw = NULL;
   g_dialog_state = NULL;
   shandalar_win32_imgui_shutdown();
-  SDL_StartTextInput(g_window);
+  start_text_input();
   g_mouse_button_down_mask = g_mouse_button_released_mask = g_mouse_button_mask_snapshot = 0;
   ClearQueuedKeyInput();
 }
