@@ -779,25 +779,6 @@ void classic_radio_glyph(ImDrawList *draw_list, float left, float top, bool chec
     draw_list->AddCircleFilled(center, 2.0f, enabled ? kClassicBlack : kClassicShadow, 12);
 }
 
-void check_auto_radio_group(HWND window)
-{
-  HWND group = window;
-  HWND candidate;
-  while (!(GetWindowLongA(group, GWL_STYLE) & WS_GROUP) &&
-         (candidate = GetWindow(group, GW_HWNDNEXT)) != nullptr)
-    group = candidate;
-  for (candidate = group; candidate; candidate = GetWindow(candidate, GW_HWNDPREV)) {
-    if (candidate != group && (GetWindowLongA(candidate, GWL_STYLE) & WS_GROUP))
-      break;
-    char sibling_class[32] = {};
-    GetClassNameA(candidate, sibling_class, sizeof(sibling_class));
-    if (SDL_strcasecmp(sibling_class, "BUTTON") == 0 &&
-        (GetWindowLongA(candidate, GWL_STYLE) & BS_TYPEMASK) == BS_AUTORADIOBUTTON)
-      SendMessageA(candidate, BM_SETCHECK,
-                   candidate == window ? BST_CHECKED : BST_UNCHECKED, 0);
-  }
-}
-
 bool draw_classic_button(HWND window, const char *text, const RECT &rect, LONG style,
                          bool enabled)
 {
@@ -872,12 +853,8 @@ bool draw_classic_button(HWND window, const char *text, const RECT &rect, LONG s
                          text_pos.y + text_size.y + 1.0f);
     draw_list->PopClipRect();
     if (clicked && enabled) {
-      if (type == BS_AUTOCHECKBOX)
-        SendMessageA(window, BM_SETCHECK, checked ? BST_UNCHECKED : BST_CHECKED, 0);
-      else if (type == BS_AUTORADIOBUTTON)
-        check_auto_radio_group(window);
       SetFocus(window);
-      send_control_command(window, BN_CLICKED);
+      SendMessageA(window, BM_CLICK, 0, 0);
     }
     return true;
   }
@@ -2323,11 +2300,11 @@ void draw_controls(void)
 
 }  // namespace
 
+static void (*g_backend_set_ime_data)(ImGuiContext *, ImGuiViewport *, ImGuiPlatformImeData *);
+
 #ifdef SHANDALAR_MOBILE
 /* Android slides the window so that the on-screen keyboard does not cover the
  * text being typed. Tell it where that is on the screen, not in the game. */
-static void (*g_backend_set_ime_data)(ImGuiContext *, ImGuiViewport *, ImGuiPlatformImeData *);
-
 static void set_ime_data(ImGuiContext *context, ImGuiViewport *viewport,
                          ImGuiPlatformImeData *data)
 {
@@ -2340,6 +2317,21 @@ static void set_ime_data(ImGuiContext *context, ImGuiViewport *viewport,
     window_data.InputLineHeight = bottom - top;
   }
   g_backend_set_ime_data(context, viewport, &window_data);
+}
+#else
+/* The backend stops SDL's text input when a text box loses the focus, but the
+ * game takes typed text at any time: Space and letters reach it only that way.
+ * Without this they stay dead until the screen ends (in Magic Duel, until it
+ * quits), while Enter still works. */
+static void set_ime_data(ImGuiContext *context, ImGuiViewport *viewport,
+                         ImGuiPlatformImeData *data)
+{
+  SDL_Window *window = SDL_GetWindowFromID(
+      static_cast<SDL_WindowID>(reinterpret_cast<intptr_t>(viewport->PlatformHandle)));
+  const bool was_active = window && SDL_TextInputActive(window);
+  g_backend_set_ime_data(context, viewport, data);
+  if (was_active && !SDL_TextInputActive(window))
+    SDL_StartTextInput(window);
 }
 #endif
 
@@ -2372,10 +2364,8 @@ extern "C" int shandalar_win32_imgui_init(SDL_Window *window, SDL_Renderer *rend
     shandalar_win32_imgui_shutdown();
     return 0;
   }
-#ifdef SHANDALAR_MOBILE
   g_backend_set_ime_data = ImGui::GetPlatformIO().Platform_SetImeDataFn;
   ImGui::GetPlatformIO().Platform_SetImeDataFn = set_ime_data;
-#endif
 #ifdef SHANDALAR_MOBILE
   cached_font(kMenuFont, kMenuFontSize); /* ready before the first menu opens */
 #endif

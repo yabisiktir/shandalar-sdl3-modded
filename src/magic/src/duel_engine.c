@@ -604,6 +604,16 @@ void dispatch_duel_engine_message(MSG *message)
           SendMessageA(g_duel_prompt_context_hwnd, 0x401, prompt_result, 0);
         }
       }
+      /* A waiting prompt takes Space as its answer (above, on WM_CHAR). Keep the
+       * key from a prompt button that still has the focus from a click, or
+       * releasing it would answer a second time. */
+      else if (g_duel_modal_action_active != 0 &&
+               message->message == WM_KEYDOWN && message->wParam == VK_SPACE &&
+               IsWindowVisible(g_duel_prompt_context_hwnd) != 0 &&
+               SendMessageA(g_duel_prompt_context_hwnd, 0x402, 0, 0) != 0 &&
+               GetParent(message->hwnd) == g_duel_prompt_context_hwnd)
+      {
+      }
       else if (handle_duel_tooltip_message(message) == 0)
       {
         dispatch_duel_window_message(message->hwnd, message->message, message->wParam, message->lParam);

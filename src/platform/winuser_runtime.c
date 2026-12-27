@@ -17,8 +17,11 @@ typedef struct CompatTimer {
 static CompatTimer g_timers[MAX_COMPAT_TIMERS];
 static UINT_PTR g_next_thread_timer_id = 1;
 static POINT g_cursor;
-static int g_accelerator_sentinel;
-static UINT g_accelerator_resource_id;
+/* The two accelerator tables of the original binaries: the duel's (111, in
+ * Magic.exe and Shandalar.exe) and the deck builder's (102, in DeckDll.dll).
+ * A handle points at its resource id. */
+static UINT g_duel_accelerator_id = 111;
+static UINT g_deck_accelerator_id = 102;
 static int g_icon_sentinel;
 static int g_cursor_sentinel;
 static HCURSOR g_current_cursor;
@@ -204,8 +207,12 @@ int GetSystemMetrics(int index)
 HACCEL LoadAcceleratorsA(HINSTANCE instance, LPCSTR resource_name)
 {
   (void)instance;
-  g_accelerator_resource_id = (UINT)(uintptr_t)resource_name & 0xffffu;
-  return (HACCEL)&g_accelerator_sentinel;
+  const UINT id = (UINT)(uintptr_t)resource_name & 0xffffu;
+  if (id == g_duel_accelerator_id)
+    return (HACCEL)&g_duel_accelerator_id;
+  if (id == g_deck_accelerator_id)
+    return (HACCEL)&g_deck_accelerator_id;
+  return NULL;
 }
 
 int TranslateAcceleratorA(HWND window, HACCEL accelerator, MSG *message)
@@ -215,10 +222,17 @@ int TranslateAcceleratorA(HWND window, HACCEL accelerator, MSG *message)
   BOOL control;
   BOOL alt;
   BOOL shift;
-  if (accelerator != (HACCEL)&g_accelerator_sentinel || !message ||
-      message->message != WM_KEYDOWN || g_accelerator_resource_id != 111)
+  if (!message || message->message != WM_KEYDOWN)
     return 0;
   key = (UINT)message->wParam;
+  if (accelerator == (HACCEL)&g_deck_accelerator_id) {
+    if (key != VK_F2)
+      return 0;
+    SendMessageA(window, WM_COMMAND, 4001, 0); /* expand the full card */
+    return 1;
+  }
+  if (accelerator != (HACCEL)&g_duel_accelerator_id)
+    return 0;
   control = (GetKeyState(VK_CONTROL) & 0x8000) != 0;
   alt = (GetKeyState(VK_MENU) & 0x8000) != 0;
   shift = (GetKeyState(VK_SHIFT) & 0x8000) != 0;
@@ -256,7 +270,7 @@ int TranslateAcceleratorA(HWND window, HACCEL accelerator, MSG *message)
     case 'h': command = 621; break; case 'k': command = 631; break;
     case 'l': command = 623; break; case 'o': command = 613; break;
     case 'p': command = 625; break; case 's': command = 607; break;
-    case 't': if (shift) command = 611; break;
+    case 't': if (!shift) command = 611; break;
     case 'w': command = 615; break; case 'z': command = 629; break;
     }
   }

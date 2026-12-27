@@ -175,6 +175,27 @@ static int shandalar_mouse_button_mask(Uint8 button)
   }
 }
 
+/* A punctuation key's virtual-key code. Its character code would read as
+ * another key: '.' as Delete, '-' as Insert, '\'' as Right. */
+static UINT punctuation_virtual_key(SDL_Keycode key)
+{
+  switch (key)
+  {
+  case SDLK_SEMICOLON: return VK_OEM_1;
+  case SDLK_EQUALS: return VK_OEM_PLUS;
+  case SDLK_COMMA: return VK_OEM_COMMA;
+  case SDLK_MINUS: return VK_OEM_MINUS;
+  case SDLK_PERIOD: return VK_OEM_PERIOD;
+  case SDLK_SLASH: return VK_OEM_2;
+  case SDLK_GRAVE: return VK_OEM_3;
+  case SDLK_LEFTBRACKET: return VK_OEM_4;
+  case SDLK_BACKSLASH: return VK_OEM_5;
+  case SDLK_RIGHTBRACKET: return VK_OEM_6;
+  case SDLK_APOSTROPHE: return VK_OEM_7;
+  default: return 0;
+  }
+}
+
 static UINT facemaker_virtual_key(SDL_Keycode key)
 {
   switch (key)
@@ -188,12 +209,15 @@ static UINT facemaker_virtual_key(SDL_Keycode key)
   case SDLK_DOWN:
     return VK_DOWN;
   case SDLK_RETURN:
+  case SDLK_KP_ENTER:
     return 0x0d;
   case SDLK_ESCAPE:
     return 0x1b;
   case SDLK_BACKSPACE:
     return 0x08;
   default:
+    if (punctuation_virtual_key(key))
+      return punctuation_virtual_key(key);
     return key >= 0 && key <= 0xff ? (UINT)key : 0;
   }
 }
@@ -250,6 +274,8 @@ static UINT deckbuilder_virtual_key(SDL_Keycode key)
   default:
     if (key >= 'a' && key <= 'z')
       return (UINT)(key - 'a' + 'A');
+    if (punctuation_virtual_key(key))
+      return punctuation_virtual_key(key);
     return key >= 0 && key <= 0xff ? (UINT)key : 0;
   }
 }
@@ -310,6 +336,10 @@ static void forward_deckbuilder_keyboard_event(const SDL_Event *event)
     if (key)
       PostMessageA(focus, event->type == SDL_EVENT_KEY_DOWN ? WM_KEYDOWN : WM_KEYUP,
                    key, 0);
+    /* Alt (Option) and an underlined letter, as in Magic.exe's main menu. */
+    if (event->type == SDL_EVENT_KEY_DOWN && (event->key.mod & SDL_KMOD_ALT) &&
+        !(event->key.mod & SDL_KMOD_CTRL) && event->key.key >= 'a' && event->key.key <= 'z')
+      PostMessageA(focus, WM_SYSCHAR, (WPARAM)event->key.key, 0);
   }
   else if (event->type == SDL_EVENT_TEXT_INPUT && event->text.text)
   {

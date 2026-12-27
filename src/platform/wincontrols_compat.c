@@ -21,6 +21,7 @@ typedef struct ControlState {
   int current;
   int top;
   UINT check;
+  BOOL space_held;
   UINT text_limit;
   int updown_min;
   int updown_max;
@@ -157,6 +158,52 @@ static BOOL read_updown_buddy(ControlState *state, HWND window)
   return TRUE;
 }
 
+/* Unchecks the rest of the radio button's group: the controls from the one
+ * with WS_GROUP up to, not including, the next with it. */
+static void check_auto_radio_group(HWND window)
+{
+  HWND group = window;
+  HWND candidate;
+  while (!(GetWindowLongA(group, GWL_STYLE) & WS_GROUP) &&
+         (candidate = GetWindow(group, GW_HWNDNEXT)) != NULL)
+    group = candidate;
+  for (candidate = group; candidate; candidate = GetWindow(candidate, GW_HWNDPREV)) {
+    char sibling_class[32] = {0};
+    if (candidate != group && (GetWindowLongA(candidate, GWL_STYLE) & WS_GROUP))
+      break;
+    GetClassNameA(candidate, sibling_class, sizeof(sibling_class));
+    if (SDL_strcasecmp(sibling_class, "BUTTON") == 0 &&
+        (GetWindowLongA(candidate, GWL_STYLE) & BS_TYPEMASK) == BS_AUTORADIOBUTTON)
+      SendMessageA(candidate, BM_SETCHECK,
+                   candidate == window ? BST_CHECKED : BST_UNCHECKED, 0);
+  }
+}
+
+/* What a click does to a button: check boxes and radio buttons change, and the
+ * parent hears BN_CLICKED. */
+static void click_button(HWND window)
+{
+  const LONG type = GetWindowLongA(window, GWL_STYLE) & BS_TYPEMASK;
+  HWND parent = GetParent(window);
+  HWND ancestor;
+  if (!IsWindowVisible(window))
+    return;
+  /* The focus can stay on a button behind a modal dialog; it must not press. */
+  for (ancestor = window; ancestor; ancestor = GetParent(ancestor))
+    if (!IsWindowEnabled(ancestor))
+      return;
+  if (type == BS_AUTOCHECKBOX)
+    SendMessageA(window, BM_SETCHECK,
+                 SendMessageA(window, BM_GETCHECK, 0, 0) == BST_CHECKED ? BST_UNCHECKED
+                                                                        : BST_CHECKED,
+                 0);
+  else if (type == BS_AUTORADIOBUTTON)
+    check_auto_radio_group(window);
+  if (parent)
+    PostMessageA(parent, WM_COMMAND, MAKEWPARAM(GetDlgCtrlID(window), BN_CLICKED),
+                 (LPARAM)window);
+}
+
 LRESULT shandalar_control_message(HWND window, UINT message, WPARAM wparam,
                                  LPARAM lparam, BOOL *handled)
 {
@@ -215,6 +262,22 @@ LRESULT shandalar_control_message(HWND window, UINT message, WPARAM wparam,
   }
   if (SDL_strcasecmp(class_name, "BUTTON") == 0) {
     state = get_state(window, TRUE);
+    /* As on Windows, Space presses the focused button when it is released. */
+    if ((message == WM_KEYDOWN || message == WM_KEYUP) && wparam == VK_SPACE) {
+      const BOOL held = state->space_held;
+      *handled = TRUE;
+      state->space_held = message == WM_KEYDOWN;
+      if (message == WM_KEYUP && held)
+        click_button(window);
+      return 0;
+    }
+    if (message == WM_KILLFOCUS)
+      state->space_held = FALSE;
+    if (message == BM_CLICK) {
+      *handled = TRUE;
+      click_button(window);
+      return 0;
+    }
     if (message == BM_SETCHECK) {
       *handled = TRUE;
       state->check = (UINT)wparam;

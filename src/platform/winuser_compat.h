@@ -309,6 +309,18 @@ typedef struct tagMINMAXINFO {
 #define WM_KEYUP 0x0101
 #define WM_CHAR 0x0102
 #define WM_SYSKEYDOWN 0x0104
+#define WM_SYSCHAR 0x0106
+#define VK_OEM_1 0xba      /* ;: */
+#define VK_OEM_PLUS 0xbb   /* =+ */
+#define VK_OEM_COMMA 0xbc
+#define VK_OEM_MINUS 0xbd
+#define VK_OEM_PERIOD 0xbe
+#define VK_OEM_2 0xbf      /* /? */
+#define VK_OEM_3 0xc0      /* `~ */
+#define VK_OEM_4 0xdb      /* [{ */
+#define VK_OEM_5 0xdc      /* \| */
+#define VK_OEM_6 0xdd      /* ]} */
+#define VK_OEM_7 0xde      /* '" */
 #define WM_MOUSEMOVE 0x0200
 #define WM_LBUTTONDOWN 0x0201
 #define WM_LBUTTONUP 0x0202
@@ -349,6 +361,7 @@ typedef struct tagMINMAXINFO {
 #define BM_SETSTYLE 0x00f4
 #endif
 #define BM_GETCHECK 0x00f0
+#define BM_CLICK 0x00f5
 #define BST_UNCHECKED 0
 #define BST_CHECKED 1
 #define BN_CLICKED 0

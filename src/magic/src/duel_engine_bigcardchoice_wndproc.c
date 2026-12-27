@@ -656,6 +656,19 @@ LRESULT CALLBACK wndproc_MAGICGAME_BigCardChoiceClass(HWND hwnd, UINT msg, WPARA
     }
     SetWindowLongA(hwnd, BIGCARD_CHOICE_COUNT_WINDOW_LONG_OFFSET, count);
     SetWindowLongPtrA(hwnd, BIGCARD_CHOICE_ITEMS_WINDOW_LONG_OFFSET, (LONG_PTR)items);
+    /* Start on a choice that can be taken, as ManalinkEh's Home key did: a
+     * disabled one shows no highlight, yet Enter and Space would choose it. */
+    if (!big_card_choice_item_is_enabled(hwnd, selected))
+    {
+      for (text_index = 0; text_index < count; text_index++)
+      {
+        if (big_card_choice_item_is_enabled(hwnd, text_index))
+        {
+          selected = text_index;
+          break;
+        }
+      }
+    }
     SetWindowLongA(hwnd, BIGCARD_CHOICE_SELECTED_WINDOW_LONG_OFFSET, selected);
     return text_result;
 
