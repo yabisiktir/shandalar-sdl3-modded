@@ -177,20 +177,20 @@ static void visit_window_tree(HWND window,
   if (texture && GetWindowRect(window, &rect))
     visitor(window, texture, &rect, width, height, userdata);
 
-  child = GetWindow(window, GW_CHILD);
+  child = shandalar_win32_linked_window(window, GW_CHILD);
   if (child)
-    child = GetWindow(child, GW_HWNDLAST);
-  for (; child; child = GetWindow(child, GW_HWNDPREV))
+    child = shandalar_win32_linked_window(child, GW_HWNDLAST);
+  for (; child; child = shandalar_win32_linked_window(child, GW_HWNDPREV))
     visit_window_tree(child, visitor, userdata);
 }
 
 static void visit_popups_of_hidden_owners(
     HWND owner, ShandalarWin32WindowTextureVisitor visitor, void *userdata)
 {
-  HWND child = GetWindow(owner, GW_CHILD);
+  HWND child = shandalar_win32_linked_window(owner, GW_CHILD);
   if (child)
-    child = GetWindow(child, GW_HWNDLAST);
-  for (; child; child = GetWindow(child, GW_HWNDPREV)) {
+    child = shandalar_win32_linked_window(child, GW_HWNDLAST);
+  for (; child; child = shandalar_win32_linked_window(child, GW_HWNDPREV)) {
     if (IsWindowVisible(child) && !IsWindowVisible(owner) &&
         (GetWindowLongA(child, GWL_STYLE) & WS_POPUP) == WS_POPUP) {
       /* Draw independently visible owned popups after the normal tree.  In
@@ -231,10 +231,10 @@ void shandalar_win32_sdl_compositor_update(void)
   if (!g_renderer)
     return;
   desktop = GetDesktopWindow();
-  window = GetWindow(desktop, GW_CHILD);
+  window = shandalar_win32_linked_window(desktop, GW_CHILD);
   if (window)
-    window = GetWindow(window, GW_HWNDLAST);
-  for (; window; window = GetWindow(window, GW_HWNDPREV))
+    window = shandalar_win32_linked_window(window, GW_HWNDLAST);
+  for (; window; window = shandalar_win32_linked_window(window, GW_HWNDPREV))
     visit_window_tree(window, update_only, NULL);
   visit_popups_of_hidden_owners(desktop, update_only, NULL);
 }
@@ -268,10 +268,10 @@ void shandalar_win32_sdl_compositor_visit_all(
   if (!g_renderer || !visitor)
     return;
   desktop = GetDesktopWindow();
-  window = GetWindow(desktop, GW_CHILD);
+  window = shandalar_win32_linked_window(desktop, GW_CHILD);
   if (window)
-    window = GetWindow(window, GW_HWNDLAST);
-  for (; window; window = GetWindow(window, GW_HWNDPREV))
+    window = shandalar_win32_linked_window(window, GW_HWNDLAST);
+  for (; window; window = shandalar_win32_linked_window(window, GW_HWNDPREV))
     visit_window_tree(window, visitor, userdata);
   visit_popups_of_hidden_owners(desktop, visitor, userdata);
 }

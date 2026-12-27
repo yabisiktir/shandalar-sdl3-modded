@@ -610,6 +610,9 @@ HWND GetParent(HWND window);
 HWND SetParent(HWND child, HWND parent);
 HWND GetWindow(HWND window, UINT command);
 HWND GetTopWindow(HWND parent);
+/* GetWindow over the whole list kept under a window, owned popups and dialogs
+ * included. */
+HWND shandalar_win32_linked_window(HWND window, UINT command);
 BOOL EnumChildWindows(HWND parent, WNDENUMPROC proc, LPARAM param);
 HWND GetDlgItem(HWND parent, int id);
 int GetDlgCtrlID(HWND window);

@@ -133,8 +133,8 @@ static BOOL pump_legacy_ui(BOOL wait)
   static int first_frame = 1;
   if (g_smoke_dialog_open && g_smoke_frames_remaining == 3) {
     HWND dialog;
-    for (dialog = GetWindow(deckdll_global_main_hwnd, GW_CHILD); dialog;
-         dialog = GetWindow(dialog, GW_HWNDNEXT)) {
+    for (dialog = shandalar_win32_linked_window(deckdll_global_main_hwnd, GW_CHILD); dialog;
+         dialog = shandalar_win32_linked_window(dialog, GW_HWNDNEXT)) {
       char class_name[16] = {0};
       GetClassNameA(dialog, class_name, sizeof(class_name));
       if (SDL_strcmp(class_name, "#32770") == 0) {

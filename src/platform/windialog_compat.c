@@ -537,7 +537,8 @@ static HWND build_dialog_from_template(HINSTANCE instance, LPCDLGTEMPLATE templ,
     p = dialog_string(p, title, sizeof(title), &ordinal);
     DWORD style = item->style;
     if (strcmp(class_name, "LISTBOX") == 0) style = (style & ~0x2030u) | 0x40;
-    HWND control = CreateWindowExA(item->dwExtendedStyle, class_name, title, style,
+    HWND control = CreateWindowExA(item->dwExtendedStyle, class_name, title,
+        style | WS_CHILD,
         x * SHANDALAR_DIALOG_UNIT_X, y * SHANDALAR_DIALOG_UNIT_Y,
         width * SHANDALAR_DIALOG_UNIT_X, height * SHANDALAR_DIALOG_UNIT_Y,
         dialog, (HMENU)(uintptr_t)id, instance, NULL);

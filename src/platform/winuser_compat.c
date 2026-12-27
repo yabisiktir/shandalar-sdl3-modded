@@ -917,7 +917,11 @@ HWND SetParent(HWND child, HWND parent)
   return old;
 }
 
-HWND GetWindow(HWND window, UINT command)
+/* Owned popups and dialogs are kept in their owner's child list here, so that
+ * they are drawn, hit and destroyed with it.  Win32 does not count them as its
+ * children: GetWindow and GetTopWindow leave them out, and code in the port
+ * that has to see them walks the whole list with this. */
+HWND shandalar_win32_linked_window(HWND window, UINT command)
 {
   HWND parent;
   if (!valid_window(window))
@@ -934,11 +938,45 @@ HWND GetWindow(HWND window, UINT command)
   }
 }
 
+/* The first WS_CHILD window at or after window, going GW_HWNDNEXT or
+ * GW_HWNDPREV. */
+static HWND skip_owned_windows(HWND window, UINT direction)
+{
+  while (window && (window->style & WS_CHILD) != WS_CHILD)
+    window = direction == GW_HWNDNEXT ? window->next_sibling : window->previous_sibling;
+  return window;
+}
+
 HWND GetTopWindow(HWND parent)
 {
   if (!parent)
     parent = &g_desktop;
-  return valid_window(parent) ? parent->first_child : NULL;
+  if (!valid_window(parent))
+    return NULL;
+  /* The desktop's list is the top-level windows themselves. */
+  return parent == &g_desktop ? parent->first_child
+                              : skip_owned_windows(parent->first_child, GW_HWNDNEXT);
+}
+
+HWND GetWindow(HWND window, UINT command)
+{
+  HWND parent;
+  if (!valid_window(window))
+    return NULL;
+  if (command == GW_CHILD)
+    return GetTopWindow(window);
+  if ((window->style & WS_CHILD) != WS_CHILD)
+    return shandalar_win32_linked_window(window, command);
+  parent = window->parent;
+  switch (command) {
+  case GW_HWNDFIRST:
+    return skip_owned_windows(parent ? parent->first_child : NULL, GW_HWNDNEXT);
+  case GW_HWNDLAST:
+    return skip_owned_windows(parent ? parent->last_child : NULL, GW_HWNDPREV);
+  case GW_HWNDNEXT: return skip_owned_windows(window->next_sibling, command);
+  case GW_HWNDPREV: return skip_owned_windows(window->previous_sibling, command);
+  default: return shandalar_win32_linked_window(window, command);
+  }
 }
 
 static BOOL enum_descendants(HWND parent, WNDENUMPROC proc, LPARAM param)

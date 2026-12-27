@@ -214,8 +214,8 @@ HWND find_child_window_by_class(HWND window, const char *wanted_class)
 {
   HWND child;
   char class_name[64] = {};
-  for (child = GetWindow(window, GW_CHILD); child;
-       child = GetWindow(child, GW_HWNDNEXT)) {
+  for (child = shandalar_win32_linked_window(window, GW_CHILD); child;
+       child = shandalar_win32_linked_window(child, GW_HWNDNEXT)) {
     HWND found;
     GetClassNameA(child, class_name, sizeof(class_name));
     if (is_deck_class_name(class_name, wanted_class))

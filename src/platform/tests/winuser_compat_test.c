@@ -260,9 +260,17 @@ int main(void)
   CHECK(GetWindowLongA(dialog, DWL_USER) == 0x12345678);
   CHECK(SetWindowPos(popup, HWND_BOTTOM, 0, 0, 0, 0,
                      SWP_NOMOVE | SWP_NOSIZE));
+  CHECK(GetWindow(popup, GW_HWNDLAST) == popup);
+  /* The popup and the dialog are owned by parent, not its children. */
   CHECK(GetWindow(parent, GW_CHILD) == child);
+  CHECK(GetTopWindow(parent) == child);
+  CHECK(GetWindow(child, GW_HWNDFIRST) == child);
+  CHECK(GetWindow(child, GW_HWNDLAST) == child);
+  CHECK(GetWindow(child, GW_HWNDPREV) == NULL);
+  CHECK(GetWindow(child, GW_HWNDNEXT) == NULL);
   CHECK(!ShowWindow(popup, SW_SHOW));
-  CHECK(GetWindow(parent, GW_CHILD) == popup);
+  CHECK(GetWindow(popup, GW_HWNDFIRST) == popup);
+  CHECK(GetWindow(parent, GW_CHILD) == child);
   popup_menu = CreatePopupMenu();
   CHECK(popup_menu);
   CHECK(SetWindowLongPtrA(parent, 8, (LONG_PTR)popup_menu) == 0);
@@ -327,8 +335,12 @@ int main(void)
   }
   palette_data.entries[42].peGreen = 255;
   CHECK(SetPaletteEntries(palette, 42, 1, &palette_data.entries[42]) == 1);
+  /* Windows are true color: a palette change applies to what is drawn after it,
+   * not to the pixels already there. */
   CHECK(shandalar_dc_copy_rgba(child_dc, rgba_pixels, 100 * sizeof(rgba_pixels[0])));
-  CHECK(rgba_pixels[0] == 0xff00ff00u);
+  CHECK(rgba_pixels[0] == 0xffff0000u);
+  CHECK(SetPixelV(child_dc, 3, 0, PALETTEINDEX(42)));
+  CHECK(GetPixel(child_dc, 3, 0) == RGB(0, 255, 0));
 
   /* A DIB color table belongs to the bitmap, not its selected logical palette. */
   memset(&bitmap_info, 0, sizeof(bitmap_info));
@@ -515,7 +527,7 @@ int main(void)
   CHECK(DestroyWindow(caption_window));
   CHECK(DestroyWindow(double_click_window));
   CHECK(DeleteObject(palette));
-  CHECK(destroys == 7); /* Built-in controls use their own window procedure. */
+  CHECK(destroys == 9); /* Built-in controls use their own window procedure. */
   CHECK(!IsWindow(parent) && !IsWindow(child));
   shandalar_win32_reset();
   return 0;

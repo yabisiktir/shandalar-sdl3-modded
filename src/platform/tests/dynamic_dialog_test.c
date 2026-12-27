@@ -50,7 +50,15 @@ int main(void)
   CHECK(parent != NULL);
   CHECK(DialogBoxIndirectParamA(NULL,(LPCDLGTEMPLATE)templ.words,parent,inspect_dialog,0)==88);
   CHECK(IsWindowEnabled(parent));
-  CHECK(GetWindow(parent,GW_CHILD)==NULL);
+  /* The dialog is owned, not a child, so look through the whole list. */
+  CHECK(shandalar_win32_linked_window(parent,GW_CHILD)==NULL);
+  /* Windows makes every template control a child, whatever its style says. */
+  {
+    union { DWORD alignment; WORD words[27]; } plain;
+    memcpy(&plain, &templ, sizeof(plain));
+    plain.words[13] = 0x1001; /* WS_VISIBLE without WS_CHILD */
+    CHECK(DialogBoxIndirectParamA(NULL,(LPCDLGTEMPLATE)plain.words,parent,inspect_dialog,0)==88);
+  }
   CHECK(DestroyWindow(parent));
   shandalar_win32_reset();
   return failures ? 1 : 0;

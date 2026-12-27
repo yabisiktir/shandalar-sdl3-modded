@@ -30,8 +30,8 @@ static unsigned int g_asset_revision;
 static void invalidate_asset_windows(HWND parent)
 {
   HWND child;
-  for (child = GetWindow(parent, GW_CHILD); child;
-       child = GetWindow(child, GW_HWNDNEXT)) {
+  for (child = shandalar_win32_linked_window(parent, GW_CHILD); child;
+       child = shandalar_win32_linked_window(child, GW_HWNDNEXT)) {
     InvalidateRect(child, NULL, FALSE);
     invalidate_asset_windows(child);
   }
@@ -59,7 +59,7 @@ void shandalar_win32_set_cursor_position(int x, int y)
 
 static HWND hit_test_children(HWND parent, POINT point)
 {
-  HWND child = GetWindow(parent, GW_CHILD);
+  HWND child = shandalar_win32_linked_window(parent, GW_CHILD);
   while (child) {
     RECT rect;
     if (IsWindowVisible(child) && GetWindowRect(child, &rect) &&
@@ -68,7 +68,7 @@ static HWND hit_test_children(HWND parent, POINT point)
       HWND descendant = hit_test_children(child, point);
       return descendant ? descendant : child;
     }
-    child = GetWindow(child, GW_HWNDNEXT);
+    child = shandalar_win32_linked_window(child, GW_HWNDNEXT);
   }
   return NULL;
 }
@@ -78,7 +78,7 @@ static HWND hit_test_children(HWND parent, POINT point)
  * while hiding) that owner. */
 static HWND hit_test_owned_popups(HWND parent, POINT point)
 {
-  HWND child = GetWindow(parent, GW_CHILD);
+  HWND child = shandalar_win32_linked_window(parent, GW_CHILD);
   while (child) {
     HWND nested = hit_test_owned_popups(child, point);
     if (nested)
@@ -93,7 +93,7 @@ static HWND hit_test_owned_popups(HWND parent, POINT point)
         return descendant ? descendant : child;
       }
     }
-    child = GetWindow(child, GW_HWNDNEXT);
+    child = shandalar_win32_linked_window(child, GW_HWNDNEXT);
   }
   return NULL;
 }

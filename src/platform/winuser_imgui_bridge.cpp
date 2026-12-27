@@ -174,11 +174,11 @@ void draw_window_tree(SDL_Renderer *renderer, HWND window, ImDrawList *draw_list
     }
   }
 
-  HWND child = GetWindow(window, GW_CHILD);
+  HWND child = shandalar_win32_linked_window(window, GW_CHILD);
   if (child)
-    child = GetWindow(child, GW_HWNDLAST);
+    child = shandalar_win32_linked_window(child, GW_HWNDLAST);
   const bool clipped = child && push_child_clip_rect(window, draw_list);
-  for (; child; child = GetWindow(child, GW_HWNDPREV)) {
+  for (; child; child = shandalar_win32_linked_window(child, GW_HWNDPREV)) {
     const bool popup = push_popup_clip_rect(child, draw_list);
     draw_window_tree(renderer, child, draw_list);
     if (popup)
@@ -1823,8 +1823,8 @@ bool covered_by_popup(HWND window)
   RECT rect = {};
   if (!GetWindowRect(window, &rect))
     return false;
-  for (HWND above = GetWindow(window, GW_HWNDPREV); above;
-       above = GetWindow(above, GW_HWNDPREV))
+  for (HWND above = shandalar_win32_linked_window(window, GW_HWNDPREV); above;
+       above = shandalar_win32_linked_window(above, GW_HWNDPREV))
     if (popup_covers(above, rect))
       return true;
   return false;
@@ -1836,7 +1836,7 @@ bool covered_by_popup_of(HWND owner, HWND window)
   RECT rect = {};
   if (!owner || !GetWindowRect(window, &rect))
     return false;
-  for (HWND child = GetWindow(owner, GW_CHILD); child; child = GetWindow(child, GW_HWNDNEXT))
+  for (HWND child = shandalar_win32_linked_window(owner, GW_CHILD); child; child = shandalar_win32_linked_window(child, GW_HWNDNEXT))
     if (popup_covers(child, rect))
       return true;
   return false;
@@ -1872,11 +1872,11 @@ void draw_control_tree(HWND window, HWND modal)
     if (disabled_by_modal)
       ImGui::PopStyleVar();
   }
-  HWND child = GetWindow(window, GW_CHILD);
-  if (child) child = GetWindow(child, GW_HWNDLAST);
+  HWND child = shandalar_win32_linked_window(window, GW_CHILD);
+  if (child) child = shandalar_win32_linked_window(child, GW_HWNDLAST);
   ImDrawList *draw_list = ImGui::GetWindowDrawList();
   const bool clipped = child && push_child_clip_rect(window, draw_list);
-  for (; child; child = GetWindow(child, GW_HWNDPREV)) {
+  for (; child; child = shandalar_win32_linked_window(child, GW_HWNDPREV)) {
     const bool popup = push_popup_clip_rect(child, draw_list);
     draw_control_tree(child, modal);
     if (popup)
@@ -1889,10 +1889,10 @@ void draw_control_tree(HWND window, HWND modal)
 void draw_popups_of_hidden_owners(SDL_Renderer *renderer, HWND owner,
                                   ImDrawList *draw_list)
 {
-  HWND child = GetWindow(owner, GW_CHILD);
+  HWND child = shandalar_win32_linked_window(owner, GW_CHILD);
   if (child)
-    child = GetWindow(child, GW_HWNDLAST);
-  for (; child; child = GetWindow(child, GW_HWNDPREV)) {
+    child = shandalar_win32_linked_window(child, GW_HWNDLAST);
+  for (; child; child = shandalar_win32_linked_window(child, GW_HWNDPREV)) {
     if (IsWindowVisible(child) && !IsWindowVisible(owner) &&
         (GetWindowLongA(child, GWL_STYLE) & WS_POPUP) == WS_POPUP) {
       draw_window_tree(renderer, child, draw_list);
@@ -1905,10 +1905,10 @@ void draw_popups_of_hidden_owners(SDL_Renderer *renderer, HWND owner,
 /* Their controls and scroll bars too: the deck builder hides its owner. */
 void draw_control_popups_of_hidden_owners(HWND owner, HWND modal)
 {
-  HWND child = GetWindow(owner, GW_CHILD);
+  HWND child = shandalar_win32_linked_window(owner, GW_CHILD);
   if (child)
-    child = GetWindow(child, GW_HWNDLAST);
-  for (; child; child = GetWindow(child, GW_HWNDPREV)) {
+    child = shandalar_win32_linked_window(child, GW_HWNDLAST);
+  for (; child; child = shandalar_win32_linked_window(child, GW_HWNDPREV)) {
     if (IsWindowVisible(child) && !IsWindowVisible(owner) &&
         (GetWindowLongA(child, GWL_STYLE) & WS_POPUP) == WS_POPUP)
       draw_control_tree(child, modal);
@@ -1945,10 +1945,10 @@ void draw_window_overlay_tree(HWND window, ImDrawList *draw_list)
       }
     }
   }
-  HWND child = GetWindow(window, GW_CHILD);
-  if (child) child = GetWindow(child, GW_HWNDLAST);
+  HWND child = shandalar_win32_linked_window(window, GW_CHILD);
+  if (child) child = shandalar_win32_linked_window(child, GW_HWNDLAST);
   const bool clipped = child && push_child_clip_rect(window, draw_list);
-  for (; child; child = GetWindow(child, GW_HWNDPREV)) {
+  for (; child; child = shandalar_win32_linked_window(child, GW_HWNDPREV)) {
     const bool popup = push_popup_clip_rect(child, draw_list);
     draw_window_overlay_tree(child, draw_list);
     if (popup)
@@ -2012,10 +2012,10 @@ void draw_window_caption_tree(HWND window, HWND skip)
   if (!window || !IsWindowVisible(window) || window == skip)
     return;
   draw_window_caption(window);
-  child = GetWindow(window, GW_CHILD);
+  child = shandalar_win32_linked_window(window, GW_CHILD);
   if (child)
-    child = GetWindow(child, GW_HWNDLAST);
-  for (; child; child = GetWindow(child, GW_HWNDPREV))
+    child = shandalar_win32_linked_window(child, GW_HWNDLAST);
+  for (; child; child = shandalar_win32_linked_window(child, GW_HWNDPREV))
     draw_window_caption_tree(child, skip);
 }
 
@@ -2270,19 +2270,19 @@ void draw_controls(void)
   if (modal)
     BringWindowToTop(modal);
   HWND desktop = GetDesktopWindow();
-  HWND window = GetWindow(desktop, GW_CHILD);
-  if (window) window = GetWindow(window, GW_HWNDLAST);
-  for (; window; window = GetWindow(window, GW_HWNDPREV))
+  HWND window = shandalar_win32_linked_window(desktop, GW_CHILD);
+  if (window) window = shandalar_win32_linked_window(window, GW_HWNDLAST);
+  for (; window; window = shandalar_win32_linked_window(window, GW_HWNDPREV))
     draw_control_tree(window, modal);
   draw_control_popups_of_hidden_owners(desktop, modal);
   if (modal) {
     draw_window_overlay_tree(modal, ImGui::GetWindowDrawList());
     draw_control_tree(modal, nullptr);
   }
-  window = GetWindow(desktop, GW_CHILD);
+  window = shandalar_win32_linked_window(desktop, GW_CHILD);
   if (window)
-    window = GetWindow(window, GW_HWNDLAST);
-  for (; window; window = GetWindow(window, GW_HWNDPREV))
+    window = shandalar_win32_linked_window(window, GW_HWNDLAST);
+  for (; window; window = shandalar_win32_linked_window(window, GW_HWNDPREV))
     draw_window_caption_tree(window, modal);
   draw_window_caption(modal);
   for (int index = 0; index < 2; ++index)
@@ -2500,10 +2500,10 @@ extern "C" void shandalar_win32_imgui_present(SDL_Renderer *renderer)
   shandalar_win32_sdl_compositor_update();
   ImDrawList *draw_list = ImGui::GetBackgroundDrawList();
   HWND desktop = GetDesktopWindow();
-  HWND window = GetWindow(desktop, GW_CHILD);
+  HWND window = shandalar_win32_linked_window(desktop, GW_CHILD);
   if (window)
-    window = GetWindow(window, GW_HWNDLAST);
-  for (; window; window = GetWindow(window, GW_HWNDPREV))
+    window = shandalar_win32_linked_window(window, GW_HWNDLAST);
+  for (; window; window = shandalar_win32_linked_window(window, GW_HWNDPREV))
     draw_window_tree(renderer, window, draw_list);
   draw_popups_of_hidden_owners(renderer, desktop, draw_list);
   draw_controls();
