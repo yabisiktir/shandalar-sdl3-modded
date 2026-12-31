@@ -1,3 +1,6 @@
+#ifdef SHANDALAR_ONLINE_SPIKE
+#include "magic/src/online_spike.h"
+#endif
 #include "magic/src/turn_control.h"
 #include "duel_host.h"
 #include <stddef.h>
@@ -706,7 +709,18 @@ int do_dialog(int who_chooses,
   }
 
 
+#ifdef SHANDALAR_ONLINE_SPIKE
+  int online_seat = who_chooses;
+#endif
   who_chooses = decision_player(who_chooses);
+#ifdef SHANDALAR_ONLINE_SPIKE
+  /* Options to pick are the lines that start with a space. Without one this
+     only tells of something, so it stays on this screen. */
+  int online_asks = online_spike_remote_seat(online_seat) && options != NULL &&
+                    (options[0] == ' ' || strstr(options, "\n ") != NULL);
+  if (!online_asks && online_spike_remote_seat(online_seat))
+    who_chooses = seat_controller(online_seat);
+#endif
   int dialog_mode;
   int unused_padding;
   char displayed_options[600];
@@ -779,6 +793,13 @@ int do_dialog(int who_chooses,
     dialog_mode = 0;
   }
 
+#ifdef SHANDALAR_ONLINE_SPIKE
+  if (online_asks)
+  {
+    return online_spike_ask_dialog(bigcard_player, bigcard_card, smallcard_player, smallcard_card,
+                                   g_ui_message_buffer, ai_choice);
+  }
+#endif
   dialog_result =
       raw_do_dialog(bigcard_player, bigcard_card, smallcard_player, smallcard_card, g_ui_message_buffer, dialog_mode);
 
@@ -1010,6 +1031,9 @@ unsigned int refresh_duel_display_cache(void)
   }
   g_duel_cached_response_state = g_response_selection_in_progress;
   needs_refresh = manalinkeh_copy_to_display_end(needs_refresh);
+#ifdef SHANDALAR_ONLINE_SPIKE
+  online_spike_publish();
+#endif
   return needs_refresh;
 }
 

@@ -1177,7 +1177,9 @@ restart_main_phase_action_loop:
       append_to_trace_txt(trace_choose_blockers);
     }
     dispatch_trigger_twice_once_with_each_player_as_reason(player, 0xda, gs_choose_defenders_00789a50, 0);
-    if ((g_duel_network_flags & 2) == 0)
+    /* With a person on another device, both sides are people: neither
+       blocks by the computer's choice, whoever is attacking. */
+    if ((g_duel_network_flags & 2) == 0 && !SEAT_IS_REMOTE(1))
     {
       setup_ai_combat_abilities(player);
       choose_blockers_ai(player);

@@ -65,6 +65,7 @@ option(SHANDALAR_BUILD_SHANDALAR "Build the SDL3 Shandalar application" OFF)
 option(SHANDALAR_BUILD_DECK "Build the SDL3 Deck Builder application" OFF)
 option(SHANDALAR_BUILD_TESTS "Build unit tests" ON)
 option(SHANDALAR_BUILD_DUEL_TESTS "Build headless real-engine duel regression tests" ON)
+option(SHANDALAR_ONLINE_SPIKE "Development spike for online duels: unencrypted, never for a release" OFF)
 option(SHANDALAR_DUEL_COVERAGE "Instrument the real duel/card runtime with LLVM coverage" OFF)
 if(SHANDALAR_DUEL_COVERAGE)
   # LLVM source-based coverage (-fprofile-instr-generate -fcoverage-mapping).

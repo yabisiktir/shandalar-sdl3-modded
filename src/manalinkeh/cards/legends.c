@@ -5783,7 +5783,7 @@ int card_petra_sphinx(int player, int card, event_t event)
 			}
 		}
 
-	  if (p == AI || (trace_mode & 2))
+	  if (p == AI || PERSON_IN_SEAT_1)
 		look_at_iid(player, card, chosen, "chooses:");
 
 	  if (on_top != -1)

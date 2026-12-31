@@ -90,6 +90,28 @@ add_library(shandalar_duel_engine STATIC
   ../magic/src/carddata.c
   ../magic/src/duel_host.c
 )
+if(SHANDALAR_ONLINE_SPIKE)
+  target_sources(shandalar_duel_engine PRIVATE
+    ../magic/src/online_spike.c
+    ../platform/online_link.c
+  )
+  if(APPLE)
+    target_sources(shandalar_duel_engine PRIVATE ../platform/online_ws_apple.m)
+    set_source_files_properties(../platform/online_ws_apple.m PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+    target_link_libraries(shandalar_duel_engine PRIVATE "-framework Foundation")
+  elseif(ANDROID)
+    target_sources(shandalar_duel_engine PRIVATE ../platform/online_ws_android.c)
+  endif()
+  # Without an address the game has no Online screen. Kept out of the source:
+  # whoever has it can open rooms on that relay.
+  set(SHANDALAR_ONLINE_RELAY "" CACHE STRING "wss:// address of the relay (relay/) for online duels")
+  target_compile_definitions(shandalar_duel_engine PRIVATE SHANDALAR_ONLINE_SPIKE)
+  # On the one file that uses it, so changing it does not rebuild the engine.
+  set_source_files_properties(../magic/src/online_spike.c PROPERTIES
+    COMPILE_DEFINITIONS "SHANDALAR_ONLINE_RELAY=\"${SHANDALAR_ONLINE_RELAY}\"")
+  target_link_libraries(shandalar_duel_engine PRIVATE shandalar_miniz SDL3::SDL3)
+endif()
+
 # What the adventure and Magic Duel each compile for themselves.
 set(shandalar_host_sources
   src/sdl_main.c
@@ -325,6 +347,10 @@ target_sources(magic-duel PRIVATE
   ../magic/src/magic_shell_resources.c
 )
 target_compile_definitions(magic-duel PRIVATE SHANDALAR_STANDALONE_DUEL MAGIC_SHELL_PORT)
+if(SHANDALAR_ONLINE_SPIKE)
+  target_sources(magic-duel PRIVATE src/online_ui.cpp)
+  target_compile_definitions(magic-duel PRIVATE SHANDALAR_ONLINE_SPIKE)
+endif()
 target_link_libraries(magic-duel PRIVATE shandalar_duel_engine shandalar_miniz)
 target_include_directories(magic-duel PRIVATE "${SHANDALAR_SRC_ROOT}/magic/src")
 set(magic_shell_port_sources

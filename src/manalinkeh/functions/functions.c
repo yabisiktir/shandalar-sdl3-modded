@@ -1403,7 +1403,7 @@ int pick_card_from_deck(int player){
 
 	int selected = -1;
 
-	if( player != AI ){
+	if( player != AI || SEAT_IS_REMOTE(1) ){
 		selected = show_deck( player, deck_ptr[player], 500, "Pick a card", 0, str_Done );
 	}
 	else{
@@ -3403,7 +3403,7 @@ int pick_targets_for_multidamage(int player, int card, int max_targets, int dama
 
 	load_text(0, prompt);
 	int trgts = 0;
-	if( player != AI ){
+	if( player != AI || SEAT_IS_REMOTE(1) ){
 		int players[2] = {0, 0};
 		while( trgts < max_targets && can_target(td) ){
 				if( select_target(player, card, td, text_lines[0], &(instance->targets[trgts])) ){
@@ -9814,7 +9814,7 @@ void multi_x_spell(int player, int card, event_t event, int num_x);
 
 int karoo(int player, int card, event_t event, int color1, int color2, int ai_card){
 	/*
-	if (player == AI && !(trace_mode & 2)){
+	if (player == AI && !PERSON_IN_SEAT_1){
 		if (event == EVENT_CHANGE_TYPE && affect_me(player, card)){
 			event_result = get_internal_card_id_from_csv_id(ai_card);
 		}
@@ -10504,7 +10504,7 @@ void discard(int player, int flags, int player_who_controls_effect)
 		  || trace_mode & 2
 		  || (dword_60A4B0 + hand_count[1] > 0))
 		{
-		  if ((player && !(trace_mode & 2)) || ai_is_speculating == 1 || random)
+		  if ((player && !PERSON_IN_SEAT_1) || ai_is_speculating == 1 || random)
 			{
 			  v10 = 0;
 			  if (trace_mode & 2 && player == 1)
@@ -13529,7 +13529,7 @@ static int granted_generic_activated_ability_impl(int granting_player, int grant
     }
     if (((mode & 0x100000U) != 0) &&
         (((ai_is_speculating == 1 ||
-           ((granted_to_player == 1 && (((unsigned char)trace_mode & 2) == 0)))) &&
+           ((granted_to_player == 1 && (PERSON_IN_SEAT_1 == 0)))) &&
           (instance->targets[2].card == 1))))
     {
       return 0;
@@ -14412,7 +14412,7 @@ int generic_spell(int player, int card, event_t event, int flags, target_definit
   {
     return 0;
   }
-  if (((player == 1) && (aura_spell != 0)) && (((unsigned char)trace_mode & 2) == 0))
+  if (((player == 1) && (aura_spell != 0)) && (PERSON_IN_SEAT_1 == 0))
   {
     ai_modifier = ai_modifier +
                   (unsigned int)((instance->targets[0].player == td->preferred_controller) ? 0 : -48) +
@@ -17056,7 +17056,7 @@ int reveal_cards_from_your_hand(int player, int card, test_definition_t *this_te
 	int choice = 0;
 	int result = 0;
 	int revealed[100];
-	if( player != AI ){
+	if( player != AI || SEAT_IS_REMOTE(1) ){
 		choice = do_dialog(player, player, card, -1, -1, " Auto mode\n Manual mode", 0);
 	}
 	if( choice == 0 ){
@@ -19195,7 +19195,7 @@ void choose_to_untap(int player, int card, event_t event){
 			if (instance->untap_status & 1){
 				if (!(instance->untap_status & 2)
 					&& !(cards_data[instance->internal_card_id].type & types_that_dont_untap)){
-					if ((player != 1 || (trace_mode & 2)) && ai_is_speculating != 1){
+					if ((player != 1 || PERSON_IN_SEAT_1) && ai_is_speculating != 1){
 						event_result |= 1;	// Human: untapping is optional
 					} else if (instance->targets[1].player > -1 && instance->targets[1].card > -1 && in_play(instance->targets[1].player, instance->targets[1].card)){
 						;	// AI: leave tapped

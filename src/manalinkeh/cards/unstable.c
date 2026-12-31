@@ -1975,7 +1975,7 @@ int card_hot_fix(int player, int card, event_t event)
   bool offline_ai_rearranged = false;
   if (ai_is_speculating == 1)
     rearrange_top_x(player, player, 500);
-  else if (player == 1 && (trace_mode & 2) == 0)
+  else if (player == 1 && PERSON_IN_SEAT_1 == 0)
   {
     rearrange_top_x(1, 1, 500);
     offline_ai_rearranged = true;
@@ -1989,7 +1989,7 @@ int card_hot_fix(int player, int card, event_t event)
   uint32_t needs_shuffle = 0;
   if (!offline_ai_rearranged || speculating_after_rearrange != 1)
   {
-    if (speculating_after_rearrange == 1 || (player == 1 && (trace_mode & 2) == 0))
+    if (speculating_after_rearrange == 1 || (player == 1 && PERSON_IN_SEAT_1 == 0))
       needs_shuffle = started < -10000;
     else
     {

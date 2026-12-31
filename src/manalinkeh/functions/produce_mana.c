@@ -940,7 +940,7 @@ int produce_mana_tapped_all_one_color_with_default_impl(int player, int card, co
 				}
 				tapped_for_mana[choice] = num_mana;
 				tapped_for_mana_color = num_mana == 1 ? choice : 0x100;	// Special value that tells mana flare to inspect tapped_for_mana[]
-				if (player == AI && !(trace_mode & 2) && ai_is_speculating != 1){
+				if (player == AI && !PERSON_IN_SEAT_1 && ai_is_speculating != 1){
 					if (choice == COLOR_COLORLESS){
 						choice = COLOR_ARTIFACT;	// "to produce colorless mana"
 					}

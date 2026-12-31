@@ -8,6 +8,7 @@
 #include "platform/winuser_sdl_compositor.h"
 #include "duel_display.h"
 #include "decks_ui.h"
+#include "online_ui.h"
 #include "ui_theme.h"
 
 #include <SDL3/SDL.h>
@@ -32,6 +33,7 @@ using ui::kHeight;
 using ui::push;
 
 const ShandalarDecksPanels *g_decks; /* My Decks, in Magic Duel */
+bool (*g_online)(void); /* the Online screens, in Magic Duel */
 
 /* ---- What can be set -------------------------------------------------------- */
 
@@ -828,7 +830,7 @@ void draw_overlay(void)
     return;
   if (g.open)
     draw_settings();
-  else
+  else if (!g_online || !g_online())
     draw_gear();
 }
 
@@ -846,6 +848,11 @@ extern "C" void shandalar_settings_ui_install(int in_adventure)
 void shandalar_settings_ui_set_decks(const ShandalarDecksPanels *panels)
 {
   g_decks = panels;
+}
+
+void shandalar_settings_ui_set_online(bool (*draw)(void))
+{
+  g_online = draw;
 }
 
 extern "C" void shandalar_settings_ui_remove(void)

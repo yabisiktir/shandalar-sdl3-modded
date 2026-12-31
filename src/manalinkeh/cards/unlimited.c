@@ -4431,7 +4431,7 @@ int card_mana_vault(int player, int card, event_t event)
 			   * When that correctly adds full upkeep phases, this should run during all of them as normal. */
 			  && count_upkeeps(player) > 0)
 			{
-			  if (player == HUMAN || (trace_mode & 2))
+			  if (player == HUMAN || PERSON_IN_SEAT_1)
 				{
 				  if (has_mana(player, COLOR_ANY, 4)	// not an activated ability
 					  && (!duh_mode(player) || is_tapped(player, card)))
@@ -4484,7 +4484,7 @@ int card_mana_vault(int player, int card, event_t event)
 		}
 
 #define CAN_PRODUCE_MANA	(!is_tapped(player, card) && !is_animated_and_sick(player, card) && can_produce_mana(player, card)	\
-							 && !(hack_dont_tap_to_pay_for_other_vaults && player == AI && !(trace_mode & 2)))
+							 && !(hack_dont_tap_to_pay_for_other_vaults && player == AI && !PERSON_IN_SEAT_1))
 
 		// TODO: erase
 		if ((ai_is_speculating == 0) && (event == EVENT_COUNT_MANA)) {

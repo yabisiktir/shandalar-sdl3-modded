@@ -39,6 +39,117 @@ static HFONT shell_multi_dialog_font;
 // GLOBAL: MAGIC 0x00637ac0
 static HFONT shell_multi_dialog_low_resolution_font;
 
+#ifdef SHANDALAR_ONLINE_SPIKE
+/* Manalink's page for an opponent over DirectPlay, which nothing here can
+ * register: a duel with a friend starts from it instead. */
+#include "magic/src/online_room.h"
+
+#define SHELL_ONLINE_START 0x7e1 /* WM_COMMAND, from the Online screen */
+#define SHELL_ONLINE_DECK 0x723  /* "Your deck" */
+
+void __stdcall LoadSoloDuelRegistryOptions(void);
+void save_solo_duel_options_to_registry(void);
+void shell_restore_deck_choice(HWND combo, const char *deck_name, int is_random);
+LRESULT shell_populate_deck_choices(HWND hwnd, int first_control, int second_control, int allow_ante);
+
+static HWND shell_online_window;
+
+/* The page while it exists, for the Online screen's buttons over it. */
+HWND shell_online_page(void)
+{
+  return shell_online_window;
+}
+
+static void shell_offer_online_play(HWND hwnd)
+{
+  HWND decks = GetDlgItem(hwnd, SHELL_ONLINE_DECK);
+  if (!online_room_available())
+    return;
+  shell_online_window = hwnd;
+  LoadSoloDuelRegistryOptions();
+  SetDlgItemTextA(hwnd, 0x721, "Play a friend online");
+  EnableWindow(GetDlgItem(hwnd, 0x722), 1);
+  EnableWindow(decks, 1);
+  SendMessageA(decks, CB_RESETCONTENT, 0, 0);
+  /* No ante between friends yet, so no decks that need it. */
+  shell_populate_deck_choices(hwnd, SHELL_ONLINE_DECK, -1, 0);
+  load_text(global_ui_strings_filename, "SHELLPAGE_SINGLEDUEL");
+  SendMessageA(decks, CB_INSERTSTRING, 0, (LPARAM)g_text_lines[13]); /* <random deck> */
+  shell_restore_deck_choice(decks, g_solo_duel_options.player_deck, g_solo_duel_options.player_random);
+}
+
+/* The path of the deck at `index` in the list, where 0 is "<random deck>". */
+static int shell_online_deck_path(HWND hwnd, LRESULT index, char *path, size_t size)
+{
+  char item[1024];
+  if (index <= 0 || SendDlgItemMessageA(hwnd, SHELL_ONLINE_DECK, CB_GETLBTEXT, index, (LPARAM)item) <= 0)
+    return 0;
+  snprintf(path, size, "%s\\%.*s.dck", global_playdeck_path, (int)strcspn(item, "."), item);
+  return 1;
+}
+
+static void shell_start_online_duel(HWND hwnd)
+{
+  static char mine[264], stand_in[264];
+  const LRESULT count = SendDlgItemMessageA(hwnd, SHELL_ONLINE_DECK, CB_GETCOUNT, 0, 0);
+  LRESULT chosen = SendDlgItemMessageA(hwnd, SHELL_ONLINE_DECK, CB_GETCURSEL, 0, 0);
+  char item[1024];
+  int profile;
+
+  if (count < 2)
+  {
+    online_room_leave();
+    return;
+  }
+  g_solo_duel_options.player_random = chosen <= 0;
+  if (chosen <= 0)
+    chosen = 1 + rand() % (int)(count - 1);
+  else if (SendDlgItemMessageA(hwnd, SHELL_ONLINE_DECK, CB_GETLBTEXT, chosen, (LPARAM)item) > 0)
+    snprintf(g_solo_duel_options.player_deck, sizeof(g_solo_duel_options.player_deck), "%.*s",
+             (int)strcspn(item, "."), item);
+  save_solo_duel_options_to_registry();
+  /* The other seat's deck is the friend's, once they are there. This one is
+   * for the computer, should it play instead. */
+  if (!shell_online_deck_path(hwnd, chosen, mine, sizeof(mine)) ||
+      !shell_online_deck_path(hwnd, 1 + rand() % (int)(count - 1), stand_in, sizeof(stand_in)))
+  {
+    online_room_leave();
+    return;
+  }
+
+  load_active_screen_name_profile();
+  strcpy(g_player_name, g_screen_name_profile.screen_name);
+  g_duel_network_flags = 1;
+  g_opponent_starting_card_id_2 = g_opponent_starting_card_id_1 = -1;
+  InitializeDuelUiGlobalIds();
+  g_duel_player_face_pic = NULL;
+  g_shandalar_difficulty = 1;
+  g_duel_state_00789104 = 0; /* no ante */
+  shell_load_rogue_profiles();
+  profile = rand() % shell_rogue_count;
+  sprintf((char *)g_duel_state_block_008ce570, "%s\\Rogues\\%s", g_exp1_art_path,
+          shell_rogue_profiles[profile].face_name);
+  strcpy(g_saved_player_name, "Friend");
+  shell_enable_animation(0);
+  /* The menu is hidden only once the decks are in: an error box would let a
+   * queued "hide" arrive after the "show" below, and leave a black screen. */
+  if (shell_load_gauntlet_decks(mine, stand_in) != 0)
+  {
+    SendMessageA(global_main_hwnd, 0x496, 0, 0);
+    if (initialize_duel_engine_window() != 0)
+    {
+      g_duel_run_mode = 1;
+      shell_execute_gauntlet_match(0, 1, 0, 0, 1, 0, NULL, 0);
+      shutdown_duel_engine_window();
+    }
+  }
+  online_room_leave();
+  SetFocus(GetDlgItem(hwnd, SHELL_ONLINE_DECK));
+  SendMessageA(global_main_hwnd, 0x496, 1, 0);
+  shell_enable_animation(1);
+}
+#endif
+
 // FUNCTION: MAGIC 0x00457296
 INT_PTR CALLBACK shell_multi_duel_dialog_proc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam)
 {
@@ -184,11 +295,17 @@ INT_PTR CALLBACK shell_multi_duel_dialog_proc(HWND hwnd, UINT message, WPARAM wp
     MoveWindow(hwnd, s.initial_rect->left, s.initial_rect->top, s.initial_rect->right-s.initial_rect->left,
         s.initial_rect->bottom-s.initial_rect->top, TRUE);
     shell_update_multiplayer_dialog_state(hwnd, g_multiplayer_dialog_state);
+#ifdef SHANDALAR_ONLINE_SPIKE
+    shell_offer_online_play(hwnd);
+#endif
     ReleaseMutex(global_mutex_LowerDialog);
     return FALSE;
 
   case WM_DESTROY:
 
+#ifdef SHANDALAR_ONLINE_SPIKE
+    shell_online_window = NULL;
+#endif
     WaitForSingleObject(global_mutex_LowerDialog, 0xffffffff);
     *(int *)(gs_phasebar_your_draw_0091b110 + 52) = 0;
     s.destroy_font = (HGDIOBJ)SendDlgItemMessageA(hwnd, 0x721, 0x31, 0, 0);
@@ -223,6 +340,11 @@ INT_PTR CALLBACK shell_multi_duel_dialog_proc(HWND hwnd, UINT message, WPARAM wp
     s.command_hwnd = (HWND)lparam;
     switch(s.command_id)
     {
+#ifdef SHANDALAR_ONLINE_SPIKE
+    case SHELL_ONLINE_START:
+      shell_start_online_duel(hwnd);
+      break;
+#endif
     case 0x1:
 
       if ((g_multiplayer_dialog_state == 0) && (g_manalink_is_host != 0))

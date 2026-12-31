@@ -18,6 +18,9 @@
 #include "global_strings.h"
 #include "shared_startup.h"
 #include "manalinkeh/zone_actions.h"
+#ifdef SHANDALAR_ONLINE_SPIKE
+#include "magic/src/online_spike.h"
+#endif
 
 int choose_ai_main_phase_action(int player);
 int activate(int who_activates, int player, int card);
@@ -360,6 +363,12 @@ int choose_a_number(int player, char *prompt, int maxnum)
   {
     return maxnum;
   }
+#ifdef SHANDALAR_ONLINE_SPIKE
+  if (online_spike_remote_seat(player))
+  {
+    return online_spike_ask_number(prompt, maxnum);
+  }
+#endif
 
   if (decision_player(player) == g_other_player && (g_duel_network_flags & 2) != 0)
   {
@@ -390,6 +399,12 @@ int choose_a_color(int player, const char *prompt, int use_color_names_instead_o
   {
     return ai_choice;
   }
+#ifdef SHANDALAR_ONLINE_SPIKE
+  if (online_spike_remote_seat(player))
+  {
+    return online_spike_ask_color(prompt, use_color_names_instead_of_land, ai_choice, available_colors);
+  }
+#endif
 
   if (g_other_player == decision_player(player) && (g_duel_network_flags & 2) != 0)
   {
@@ -421,6 +436,12 @@ int select_damage_card_from_list(int player,
   int selected;
 
   selected = -1;
+#ifdef SHANDALAR_ONLINE_SPIKE
+  if (online_spike_remote_seat(player) && g_duel_ai_mode_state != 1)
+  {
+    return online_spike_ask_damage_card(internal_card_ids, damage_amounts, count, title, allow_cancel, prompt);
+  }
+#endif
 
   if (decision_player(player) == g_other_player && (g_duel_network_flags & 2) != 0)
   {
@@ -455,6 +476,12 @@ int select_card_from_graveyard(int player,
   int result;
 
   result = -1;
+#ifdef SHANDALAR_ONLINE_SPIKE
+  if (online_spike_remote_seat(player) && g_duel_ai_mode_state != 1)
+  {
+    return online_spike_ask_card(graveyard, allowed_cards, count, prompt, allow_cancel, title);
+  }
+#endif
 
   if (g_other_player == decision_player(player) && (g_duel_network_flags & 2) != 0)
   {

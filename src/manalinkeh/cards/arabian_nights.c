@@ -1046,7 +1046,7 @@ int card_erhnam_djinn(int player, int card, event_t event)
   //0x452990
 
   if (event == EVENT_CAST_SPELL && affect_me(player, card)
-	  && player == AI && !(trace_mode & 2)
+	  && player == AI && !PERSON_IN_SEAT_1
 	  && basiclandtypes_controlled[player][get_hacked_color(player, card, COLOR_GREEN)] > 0)
 	{
 	  target_definition_t td;
@@ -1075,7 +1075,7 @@ int card_erhnam_djinn(int player, int card, event_t event)
 	  card_instance_t* instance = get_card_instance(player, card);
 	  instance->number_of_targets = 0;
 
-	  if (player == AI && !(trace_mode & 2))
+	  if (player == AI && !PERSON_IN_SEAT_1)
 		{
 		  int tgt = erhnam_djinn_ai_pick_target(player, card, &td);
 		  if (tgt >= 0)

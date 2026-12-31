@@ -6,6 +6,9 @@
 #include "magic/src/duel_runtime.h"
 #include "global_state.h"
 #include "global_strings.h"
+#ifdef SHANDALAR_ONLINE_SPIKE
+#include "magic/src/online_spike.h"
+#endif
 
 int GetNextManaSymbol(char **text);
 
@@ -287,7 +290,11 @@ int run_target_selection_modal(int who_chooses,
       g_target_selection_active = 0;
     }
 
-    if (g_response_prompt_enabled != 0 && g_current_phase == 10 && g_response_action_taken == 0)
+    if (g_response_prompt_enabled != 0 && g_current_phase == 10 && g_response_action_taken == 0
+#ifdef SHANDALAR_ONLINE_SPIKE
+        && !online_spike_remote_seat(who_chooses) /* the host passing is not the guest passing */
+#endif
+    )
     {
       result = 0;
       action_result.selection_code = -2;
@@ -302,7 +309,14 @@ int run_target_selection_modal(int who_chooses,
     }
     else
     {
-      result = SendMessageA(g_duel_window_hwnd, 0x403, (WPARAM)&request, (LPARAM)&action_result);
+#ifdef SHANDALAR_ONLINE_SPIKE
+      if (online_spike_remote_seat(who_chooses))
+      {
+        result = online_spike_ask_select(&request, &action_result);
+      }
+      else
+#endif
+        result = SendMessageA(g_duel_window_hwnd, 0x403, (WPARAM)&request, (LPARAM)&action_result);
     }
 
     if ((g_duel_network_flags & 2) != 0)

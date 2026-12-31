@@ -1518,7 +1518,7 @@ int card_mise(int player, int card, event_t event)
 			csvid_chosen = cards_data[iid_on_top].id;	// What a filthy cheater.
 		}
 
-	  if (player == AI || (trace_mode & 2))
+	  if (player == AI || PERSON_IN_SEAT_1)
 		look_at_iid(player, card, get_internal_card_id_from_csv_id(csvid_chosen), "chooses:");
 
 	  if (iid_on_top != -1)
@@ -1685,7 +1685,7 @@ int card_booster_tutor(int player, int card, event_t event)
   if (event == EVENT_RESOLVE_SPELL)
   {
     EXPANSION_t expansion = (EXPANSION_t)-1;
-    if (ai_is_speculating == 1 || (player == 1 && (trace_mode & 2) == 0))
+    if (ai_is_speculating == 1 || (player == 1 && PERSON_IN_SEAT_1 == 0))
     {
       expansion = EXPANSION_ARABIAN_NIGHTS;
       announce_expansion_choice(player, card, expansion);

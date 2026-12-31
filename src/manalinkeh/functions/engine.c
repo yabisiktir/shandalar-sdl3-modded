@@ -430,7 +430,7 @@ static int charge_spell_cost_impl(card_data_t *cd, int player, int card)
     pay_mana_xbugrwaU[6] = payment_result_or_mana_value;
   }
   payment_result_or_mana_value = pay_mana_xbugrwaU[6];
-  if (((player == 0) || (((unsigned char)trace_mode & 2) != 0)) && (ai_is_speculating != 1))
+  if (((player == 0) || (PERSON_IN_SEAT_1 != 0)) && (ai_is_speculating != 1))
   {
     payment_result_or_mana_value = 0;
     chosen_x_or_mana_adjustment = 0;
@@ -1140,7 +1140,7 @@ failed:;
     --enchantment_count[p];
   redraw_libraries();
   instance->state &= 0xfffcff5d;
-  if (player == 1 && !(trace_mode & 2))
+  if (player == 1 && !PERSON_IN_SEAT_1)
     g_ai_speculation_spell_fizzled = 1;
   spell_fizzled = 0;
   obliterate_top_card_of_stack();
@@ -1969,7 +1969,7 @@ static int charge_mana_impl(int player, color_t color, int amount)
       autotap_sources_human = autotap_sources_ai = 0;
     }
 #endif
-    if (!scripted_x && decision_player(player) == AI && !(trace_mode & 2))
+    if (!scripted_x && decision_player(player) == AI && !PERSON_IN_SEAT_1)
     {
       int any_x_cost = 0;
       int x = 0;
@@ -4075,7 +4075,7 @@ int upkeep_phase(int player)
         (g_stop_phase != -1 && (g_stop_phase != 4 || g_stop_phase_player != player));
 
 #ifndef MANALINKEH_STATIC
-  if (ai_is_speculating != 1 && !(trace_mode & 2))
+  if (ai_is_speculating != 1 && !PERSON_IN_SEAT_1)
   {
     TENTATIVE_reassess_all_cards();
     start_ai_decision_search(17, 10);

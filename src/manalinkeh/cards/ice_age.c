@@ -4848,7 +4848,7 @@ int card_iceberg(int player, int card, event_t event)
 
 	enters_the_battlefield_with_counters(player, card, event, COUNTER_ICE, get_card_instance(player, card)->info_slot);
 
-	if (event == EVENT_RESOLVE_SPELL && player == AI && !(trace_mode & 2))
+	if (event == EVENT_RESOLVE_SPELL && player == AI && !PERSON_IN_SEAT_1)
 		get_card_instance(player, card)->state |= STATE_NO_AUTO_TAPPING;	// AI will still draw mana, but reluctantly.
 
 	if (event == EVENT_SHOULD_AI_PLAY)

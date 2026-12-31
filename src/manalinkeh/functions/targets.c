@@ -795,10 +795,10 @@ static int validate_target_impl(int player, int card, int tgt_player, int tgt_ca
 
     if (zone && !(zone & TARGET_ZONE_PLAYERS))
       can_target_player_0 = can_target_player_1 = 0;
-    else if (((decision_player(who_chooses) == HUMAN || (trace_mode & 2)) && (allowed_controller & 2)) ||
+    else if (((decision_player(who_chooses) == HUMAN || PERSON_IN_SEAT_1) && (allowed_controller & 2)) ||
              (decision_player(who_chooses) == AI && (preferred_controller & 2)))
       can_target_player_0 = can_target_player_1 = 1;
-    else if (((decision_player(who_chooses) == HUMAN || (trace_mode & 2)) && (allowed_controller & 1)) ||
+    else if (((decision_player(who_chooses) == HUMAN || PERSON_IN_SEAT_1) && (allowed_controller & 1)) ||
              (decision_player(who_chooses) == AI && (preferred_controller & 1)))
     {
       can_target_player_0 = 0;
@@ -849,14 +849,14 @@ static int validate_target_impl(int player, int card, int tgt_player, int tgt_ca
 
     {
       int query_controller =
-          (decision_player(who_chooses) == HUMAN || (trace_mode & 2)) ? allowed_controller : preferred_controller;
+          (decision_player(who_chooses) == HUMAN || PERSON_IN_SEAT_1) ? allowed_controller : preferred_controller;
       int ok_controller;
       int ok_owner;
 
       if (extra == damage_card)
       {
         query_controller =
-            (decision_player(who_chooses) == HUMAN || (trace_mode & 2))
+            (decision_player(who_chooses) == HUMAN || PERSON_IN_SEAT_1)
                 ? allowed_controller
                 : (preferred_controller = ANYBODY); // AI can prevent damage to itself.
       }
@@ -1377,7 +1377,7 @@ target_available_impl(int player, int card,
 		++count;
 	  }
 
-  if (decision_player(who_chooses) == HUMAN || (trace_mode & 2))
+  if (decision_player(who_chooses) == HUMAN || PERSON_IN_SEAT_1)
 	p = (allowed_controller & 2) ? HUMAN : AI;
   else
 	p = (preferred_controller & 3) ? AI : HUMAN;
@@ -1517,7 +1517,7 @@ static int select_target_impl(int player, int card, int who_chooses, int allowed
                               int illegal_state, int flags, const char *prompt, int allow_cancel,
                               target_t *ret_tgt)
 {
-  if ((who_chooses != 1 || trace_mode & 2) && ai_is_speculating != 1)
+  if ((decision_player(who_chooses) != 1 || PERSON_IN_SEAT_1) && ai_is_speculating != 1)
   {
     int can_target_player_0, can_target_player_1, hwnd_SpellMinimized_is_visible, rval;
 

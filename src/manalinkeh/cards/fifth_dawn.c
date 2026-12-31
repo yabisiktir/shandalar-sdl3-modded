@@ -2103,7 +2103,7 @@ int card_gemstone_array(int player, int card, event_t event)
 
   card_instance_t* instance = get_card_instance(player, card);
 
-  if (event == EVENT_RESOLVE_SPELL && player == AI && !(trace_mode & 2))
+  if (event == EVENT_RESOLVE_SPELL && player == AI && !PERSON_IN_SEAT_1)
 	instance->state |= STATE_NO_AUTO_TAPPING;	// AI will still draw mana, but reluctantly.
 
   if (event == EVENT_SHOULD_AI_PLAY)

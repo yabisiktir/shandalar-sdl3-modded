@@ -2543,7 +2543,7 @@ int card_fall_of_the_hammer(int player, int card, event_t event)
 
   if (event == EVENT_CAN_CAST)
 	{
-	  if (ai_is_speculating == 1 || (player == AI && !(trace_mode & 2)))
+	  if (ai_is_speculating == 1 || (player == AI && !PERSON_IN_SEAT_1))
 		{
 		  td_another.allowed_controller = 1-player;
 		  return can_target(&td_control) && can_target(&td_another);

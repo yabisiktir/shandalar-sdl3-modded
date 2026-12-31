@@ -17,6 +17,9 @@
 #include "magic/src/global_state.h"
 #include "magic/src/global_strings.h"
 #include "magic/src/network.h"
+#ifdef SHANDALAR_ONLINE_SPIKE
+#include "magic/src/online_spike.h"
+#endif
 #include "magic/src/shared_startup.h"
 #include "magic/src/shandalar_deck_rules.h"
 #ifdef SHANDALAR
@@ -891,6 +894,11 @@ int update_duel_selection_display(int player, int phase)
   {
     layout_attack_phase_window(g_duel_attack_phase_window_hwnd);
   }
+#ifdef SHANDALAR_ONLINE_SPIKE
+  /* A new phase can change nothing on the battlefield, so send it here too. */
+  if (changed != 0)
+    online_spike_publish();
+#endif
   return 0;
 }
 
@@ -2603,6 +2611,12 @@ int play_duel(int player, int creature_type)
       }
       mulligan_accepted = 0;
       shandalar_deck_minimums[5] = 0;
+#ifdef SHANDALAR_ONLINE_SPIKE
+      if (online_spike_is_guest())
+      {
+        return online_spike_run_guest();
+      }
+#endif
       /* Manalink's "QuickStart": no coin toss, play or draw, or mulligan. */
       if (!g_duel_manalink_rules || !manalinkeh_option_quick_start())
       {
@@ -2622,8 +2636,20 @@ int play_duel(int player, int creature_type)
         perform_player_mulligan(0, g_selected_wizard_color);
         TENTATIVE_reassess_all_cards(0, 0x30);
       }
-      if (((g_duel_network_flags & 2) == 0 && (ante_result != 0 || (mulligan_accepted != 0 && redraw_result != 0))) ||
-          ((g_duel_network_flags & 2) != 0 && shandalar_deck_minimums[5] != 0))
+      int opponent_mulligans =
+          ((g_duel_network_flags & 2) == 0 && (ante_result != 0 || (mulligan_accepted != 0 && redraw_result != 0))) ||
+          ((g_duel_network_flags & 2) != 0 && shandalar_deck_minimums[5] != 0);
+#ifdef SHANDALAR_ONLINE_SPIKE
+      {
+        /* A guest in the opponent's seat decides for it. */
+        int guest_choice = online_spike_ask_mulligan();
+        if (guest_choice >= 0)
+        {
+          opponent_mulligans = guest_choice;
+        }
+      }
+#endif
+      if (opponent_mulligans)
       {
         perform_player_mulligan(1, g_opponent_initial_library_index);
         TENTATIVE_reassess_all_cards(0, 0x30);
@@ -2847,6 +2873,11 @@ DWORD WINAPI start_duel_thread(LPVOID unused)
   }
 
   InitializeDuelUiGlobalIds();
+#ifdef SHANDALAR_ONLINE_SPIKE
+  online_spike_begin();
+  /* Before any card is drawn: the guest brings the deck for its seat. */
+  online_spike_wait_for_guest();
+#endif
   g_duel_exit_jump_active = 1;
   if (setjmp(g_duel_exit_jump) == 0)
   {
@@ -2857,5 +2888,8 @@ DWORD WINAPI start_duel_thread(LPVOID unused)
     result = g_duel_exit_result;
   }
   g_duel_exit_jump_active = 0;
+#ifdef SHANDALAR_ONLINE_SPIKE
+  online_spike_end();
+#endif
   return result;
 }

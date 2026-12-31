@@ -258,7 +258,7 @@ void pump_attached(int player, int card, event_t event, pump_ability_t *ability_
   if (!inst) return;
 
 	if( event == EVENT_RESOLVE_SPELL && has_subtype(player, card, SUBTYPE_AURA)){
-		if (player == AI && !(trace_mode & 2)){
+		if (player == AI && !PERSON_IN_SEAT_1){
 			int p_plus = ability_mod->pow_mod;
 			int t_plus = ability_mod->tou_mod;
 			keyword_t k_plus = ability_mod->key_mod;
@@ -367,7 +367,7 @@ static int aura_impl(int player, int card, event_t event, target_definition_t *t
 		else{
 			generic_spell(player, card, event, GS_CAN_TARGET | GS_AURA | (literal_prompt ? GS_LITERAL_PROMPT : 0), td, prompt, 1, NULL);
 		}
-		if (player == AI && !(trace_mode & 2)){
+		if (player == AI && !PERSON_IN_SEAT_1){
 			ai_modifier += (instance->targets[0].player == td->preferred_controller) ? 24 : -24;
 		}
 	}
@@ -529,7 +529,7 @@ int aura_pref_controller(int player, int card, event_t event, int pref_controlle
 
 // Includes AI for preferred_controller == 1-player; call only after aura(), but still need to return aura()'s return value
 void disabling_aura_ai(int player, int card, event_t event){
-	if (player != AI || (trace_mode & 2))
+	if (player != AI || PERSON_IN_SEAT_1)
 		return;
 
 	if (event == EVENT_CAST_SPELL && affect_me(player, card) && cancel != 1)	// after vanilla_aura()

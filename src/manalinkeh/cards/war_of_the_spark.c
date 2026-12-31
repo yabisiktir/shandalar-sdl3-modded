@@ -6073,7 +6073,7 @@ int card_tamiyo_collector_of_tales(int player, int card, event_t event){
 						}
 				}
 			}
-			if (player == AI || (trace_mode & 2))
+			if (player == AI || PERSON_IN_SEAT_1)
 				look_at_iid(player, card, chosen, "chooses:");
 
 			int qty = MIN(4, count_deck(player));

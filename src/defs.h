@@ -53,6 +53,7 @@ static inline int adventure_deck_set_available(int entry, int available, int dec
 // Shared engine types, constants, and header-only compatibility helpers.
 
 #include "inttypes.h"
+#include "magic/src/turn_control.h"
 #include <stdbool.h>
 #include <string.h>
 
@@ -444,7 +445,9 @@ typedef struct
 	int source;			  // graveyard_source[] value of the milled card; always accurate
 } milled_t;
 
-#define IS_AI(p_) (ai_is_speculating == 1 || ((p_) == AI && !(trace_mode & 2)))
+/* Seat 1 is a person: Manalink's own multiplayer, or another device's player. */
+#define PERSON_IN_SEAT_1 ((trace_mode & 2) || SEAT_IS_REMOTE(1))
+#define IS_AI(p_) (ai_is_speculating == 1 || ((p_) == AI && !PERSON_IN_SEAT_1))
 
 /* Resolve trigger options */
 typedef enum

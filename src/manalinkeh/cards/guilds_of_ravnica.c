@@ -136,7 +136,7 @@ int gnr_locket(int player, int card, event_t event)
     {
       speculating = ai_is_speculating == 1;
       instance->info_slot = CHOICE_DRAW;
-      bool draw_mode = speculating || (player == 1 && !((unsigned char)trace_mode & 2));
+      bool draw_mode = speculating || (player == 1 && !PERSON_IN_SEAT_1);
       if (!draw_mode)
       {
         if (!dialog_impl(player, card, EVENT_ACTIVATE, DLG_RANDOM, "Get mana", 1, 1, "Draw 2 cards",

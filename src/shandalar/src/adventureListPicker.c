@@ -75,6 +75,9 @@ INT_PTR __cdecl ShowAdventureListCardList(int *cards, int count, char *title, in
   return show_cardlist(cards, 0, 0, count, title, (unsigned int)require_selection, prompt);
 }
 
+#ifdef SHANDALAR_ONLINE_SPIKE
+#include "magic/src/online_spike.h"
+#endif
 extern int g_duel_manalink_rules;
 void manalinkeh_alphabetize_deck(int player, int *deck, int num_cards);
 
@@ -122,6 +125,11 @@ int show_deck(int player, int *cards, int count, char *title, int require_select
 
   if (g_duel_manalink_rules)
     manalinkeh_alphabetize_deck(player, cards, count); /* "AlphabetizeDeck" */
+
+#ifdef SHANDALAR_ONLINE_SPIKE
+  if (online_spike_remote_seat(player))
+    return online_spike_ask_library(cards, count, title, require_selection, prompt);
+#endif
 
   if ((player == g_other_player) &&
       ((g_duel_network_flags & 2) != 0) &&

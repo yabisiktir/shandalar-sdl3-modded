@@ -282,7 +282,7 @@ int card_armageddon_clock(int player, int card, event_t event)
 		  || get_card_instance(player, card)->info_slot & 1)
 		return 0;
 
-	  if (HUMAN == g_event_player || (trace_mode & 2))
+	  if (HUMAN == g_event_player || PERSON_IN_SEAT_1)
 		return 1;
 
 	  int should_ai_activate = life[AI] < life[HUMAN] || count_counters(player, card, COUNTER_DOOM) > life[AI];
@@ -2392,7 +2392,7 @@ int card_tawnoss_coffin(int player, int card, event_t event){
 			if (instance->untap_status & 1){
 				if (!(instance->untap_status & 2)
 					&& !(cards_data[instance->internal_card_id].type & types_that_dont_untap)){
-					if ((player != 1 || (trace_mode & 2)) && ai_is_speculating != 1){
+					if ((player != 1 || PERSON_IN_SEAT_1) && ai_is_speculating != 1){
 						event_result |= 1;	// Human: untapping is optional
 					}
 					else{

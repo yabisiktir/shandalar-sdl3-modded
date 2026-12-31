@@ -410,7 +410,7 @@ void separate_into_two_piles(int who_separates, const int* source_deck, int numb
   if (number <= 1)
 	return;
 
-  if (who_separates == AI || ai_is_speculating == 1)
+  if (IS_AI(who_separates))
 	{
 	  /* Evenly separating a pile of things with various scores into two piles of roughly equal total scores is a variant of the Knapsack Problem, and is NP
 	   * complete.  On the other hand, we could solve it exactly, since we know number is always very small (5 or under).  But, it's not worth even that much
@@ -455,7 +455,7 @@ int choose_between_two_piles(int chooser, int number, void* piles_, int ai_selec
 
   int (*piles)[number] = piles_;
 
-  if (chooser == AI || ai_is_speculating == 1)
+  if (IS_AI(chooser))
 	{
 	  int scores[2] = {0, 0};
 
@@ -1101,7 +1101,7 @@ int select_card_from_zone(int player, int targ_player, const int *s_location, in
     return selected;
   }
 
-  if (player != AI && !duel_host_is_headless())
+  if ((player != AI || SEAT_IS_REMOTE(1)) && !duel_host_is_headless())
     for (;;)
     {
       const char *label = hack_override_show_deck_done_button_label;

@@ -38,7 +38,7 @@ void human_autotap_for_mana(int player, int* amt, int* unknown_v46, int unknown_
 	/* This function is not only called for the human player when you left-double-click to pay a cost, but also for the ai to pay its own costs and when it's
 	 * analyzing what the human could play.  The combinations of AUTOTAP_ flags below are all called afterwards (except when it's a human left-double-clicking),
 	 * as well as all combinations with AUTOTAP_NO_DONT_AUTOTAP not set; so in those cases, don't call them from here. */
-	if ((player != 1 || (trace_mode & 2)) && ai_is_speculating != 1){
+	if ((player != 1 || PERSON_IN_SEAT_1) && ai_is_speculating != 1){
 		if (get_setting(SETTING_AUTOTAP_ARTIFACTS)){
 			// 3a. Try to pay by tapping all lands and artifacts
 			if (!pay_mana_maximally_satisfied(&PAY_MANA_COLORLESS, x_value, max_x_value)){
@@ -354,7 +354,7 @@ int remember_ai_value(int player, int value)
 {
   g_ai_recorded_choice = 0;
 
-  if (player == AI && !(trace_mode & 2))
+  if (player == AI && !PERSON_IN_SEAT_1)
 	{
 	  if (ai_is_speculating == 1)
 		{

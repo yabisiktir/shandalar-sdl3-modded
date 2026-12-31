@@ -21,6 +21,9 @@
 #include "manalinkeh/inspired_trigger.h"
 #include "manalinkeh/blocked_trigger.h"
 #include "manalinkeh/zone_actions.h"
+#ifdef SHANDALAR_ONLINE_SPIKE
+#include "magic/src/online_spike.h"
+#endif
 
 extern void manalinkeh_dispatch_pending_library_shuffles(void);
 extern void manalinkeh_increase_trap_condition(int player, int trap, int amount);
@@ -407,7 +410,7 @@ int put_card_on_stack(int player, int card, int mode)
       goto finish_put_card_on_stack;
     }
 
-    if (decision_player(player) == g_other_player && g_duel_ai_mode_state != 1 && g_battlefield_ui_flags == 0 && (((unsigned char)card_data->type & 0x7e) != 0))
+    if (seat_controller(player) == g_other_player && g_duel_ai_mode_state != 1 && g_battlefield_ui_flags == 0 && (((unsigned char)card_data->type & 0x7e) != 0))
     {
       LoadTextSectionLines(global_ui_strings_filename, "PROMPT_CAST1");
       sprintf(prompt_text, g_text_lines[0], g_duel_message_text);
@@ -442,6 +445,10 @@ int put_card_on_stack(int player, int card, int mode)
         raw_do_dialog(player, card, -1, -1, prompt_text, 0);
       }
     }
+#ifdef SHANDALAR_ONLINE_SPIKE
+    if (g_battlefield_ui_flags == 0 && (((unsigned char)card_data->type & 0x7e) != 0))
+      online_spike_announce(player, card, 0);
+#endif
 
     if (g_duel_ai_mode_state != 1)
     {
@@ -530,7 +537,7 @@ int activate(int who_activates, int player, int card)
   {
     who_pays = g_event_player;
   }
-  if (decision_player(who_pays) == g_other_player && (g_duel_network_flags & 2) == 0 && g_duel_ai_mode_state != 1)
+  if (seat_controller(who_pays) == g_other_player && (g_duel_network_flags & 2) == 0 && g_duel_ai_mode_state != 1)
   {
     g_ai_recorded_action = -1;
     dispatch_event_to_single_card(player, card, EVENT_GET_SELECTED_CARD, 1 - player, -1);
@@ -797,6 +804,11 @@ int activate(int who_activates, int player, int card)
       // Mana abilities resolve immediately before their triggers are handled.
       if (pending_killed_card_handler && !(upkeep_uses_mana_source && g_produced_mana_color != -1))
         regenerate_or_graveyard_triggers();
+#ifdef SHANDALAR_ONLINE_SPIKE
+      /* Not for tapping for mana: that is part of paying for something else. */
+      if (!upkeep_uses_mana_source)
+        online_spike_announce(player, card, 1);
+#endif
     }
   }
 

@@ -45,7 +45,7 @@ void discard(int player, int flags, int player_who_controls_effect)
   if ((g_other_player == player && (g_duel_network_flags & 2) == 0 && (g_duel_summary.hand_counts[player] + g_hand_count_adjustment) <= 0))
     return;
 
-  if (((g_active_player == player || (g_duel_network_flags & 2) != 0) && g_duel_ai_mode_state != 1) && flags == 0)
+  if (((g_active_player == player || SEAT_IS_REMOTE(player) || (g_duel_network_flags & 2) != 0) && g_duel_ai_mode_state != 1) && flags == 0)
   {
     load_text(global_ui_strings_filename, "PROMPT_DISCARDACARD");
     C_real_select_target(player,

@@ -693,7 +693,8 @@ void resolve_combat_damage(int player)
         }
 
         if ((g_duel_network_flags & 2) == 0 &&
-            (g_duel_ai_mode_state == 1 || assigning_player == g_other_player))
+            (g_duel_ai_mode_state == 1 ||
+             (assigning_player == g_other_player && !SEAT_IS_REMOTE(assigning_player))))
         {
           attacker_score_bounds[0] = 0x7fffffff;
           attacker_score_bounds[1] = 0xffff8001;
@@ -937,7 +938,8 @@ void resolve_combat_damage(int player)
         }
 
         if ((g_duel_network_flags & 2) == 0 &&
-            (g_duel_ai_mode_state == 1 || assigning_player == g_other_player))
+            (g_duel_ai_mode_state == 1 ||
+             (assigning_player == g_other_player && !SEAT_IS_REMOTE(assigning_player))))
         {
           blocker_score[0] = 0x7fffffff;
           blocker_score[1] = -1;

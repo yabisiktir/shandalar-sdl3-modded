@@ -22,6 +22,9 @@
 #include "platform/user_settings.h"
 #include "duel_display.h"
 #include "decks_ui.h"
+#ifdef SHANDALAR_ONLINE_SPIKE
+#include "online_ui.h"
+#endif
 
 extern char global_base_directory[0x105];
 void set_global_base_directory(char *path);
@@ -190,6 +193,9 @@ int magic_shell_port_main(HINSTANCE instance, int show, int argc, char **argv)
   shandalar_host_begin_duel();
   shandalar_settings_ui_install(0);
   shandalar_decks_ui_install();
+#ifdef SHANDALAR_ONLINE_SPIKE
+  shandalar_online_ui_install();
+#endif
   /* Magic.exe's screens expect the classic Windows controls. */
   shandalar_win32_imgui_set_classic_controls(1);
   /* Manalink's debug menu: F12 in a duel, no expansion check. */
