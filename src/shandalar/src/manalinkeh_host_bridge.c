@@ -588,11 +588,16 @@ int shandalar_draw_oublietted_overlay(HDC dc, RECT* rect)
   return 0;
 }
 
+/* Both from drawcardlib-modded. */
+void draw_special_counters(HDC dc, const RECT* rect, int player, int card);
+extern int suppress_next_counters;
+
 void shandalar_draw_special_counters(HDC dc, const RECT* rect,
                                       int player, int card)
 {
   unsigned int count;
   card_id_t card_id;
+  int type;
 
   count = get_displayed_card_special_counter_count(player, card);
   if (count == 0)
@@ -602,9 +607,20 @@ void shandalar_draw_special_counters(HDC dc, const RECT* rect,
   if (card_id == -1)
     return;
 
-  draw_special_counter_icons(dc, (RECT*)rect,
-                             get_card_special_counter_icon(card_id),
-                             (int)count);
+  /* add_counter() labels the slot.  Cards that write the count directly leave
+   * it unlabelled (+1/+1 counters are never kept here), so use their usual
+   * type then. */
+  type = global_displayed_card_instances[player][card].special_counter_type;
+  if (type == COUNTER_P1_P1 || type == COUNTER_invalid)
+    type = get_card_special_counter_icon(card_id);
+
+  /* A planeswalker frame that prints the loyalty asks for no loyalty icons. */
+  if (type < 0 || (type == COUNTER_LOYALTY && suppress_next_counters))
+    return;
+
+  /* The Manalink counter sheet has every type, unlike Magic's own strip, which
+   * stops at 23.  Player -1 passes the type and count in the card argument. */
+  draw_special_counters(dc, rect, -1, (type & 0xff) | ((count & 0xff) << 8));
 }
 
 HBITMAP shandalar_read_graphics_file(const char* path)

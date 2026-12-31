@@ -1788,7 +1788,7 @@ draw_smallcard_impl(HDC hdc, const RECT* card_rect, const card_ptr_t* cp, int ve
 
   if (hack_instance && is_planeswalker_by_cp(cp)
 	  && (parent == PARENT_MANALINK || parent == PARENT_SHANDALAR) && !is_hack_instance_a_creature()
-	  && cfg->smallcard_show_loyalty_curr && hack_instance->special_counters > 0)
+	  && cfg->smallcard_show_loyalty_curr && hack_instance->special_counters_byte > 0)
 	{
 	  GpImageAttributes* loy_alpha_xform = cfg->smallcard_loyalty_curr_alpha_xform;
 	  if (!loy_alpha_xform
@@ -1803,7 +1803,8 @@ draw_smallcard_impl(HDC hdc, const RECT* card_rect, const card_ptr_t* cp, int ve
 
 	  SetTextAlign(hdc, TA_CENTER);
 	  char buf[10];
-	  sprintf(buf, "%d", hack_instance->special_counters);
+	  // Loyalty is the low byte; the rest of the word counts other kinds.
+	  sprintf(buf, "%d", hack_instance->special_counters_byte);
 
 	  SetBkMode(hdc, TRANSPARENT);
 	  SelectObject(hdc, GetStockObject(NULL_BRUSH));
