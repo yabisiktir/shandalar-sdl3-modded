@@ -951,20 +951,23 @@ int card_pandoras_box(int player, int card, event_t event){
 					count++;
 			}
 		}
-		int revealed_by_pandoras_box[1] = {corpses[internal_rand(cc)]};
-		show_deck( player, revealed_by_pandoras_box, 1, "Pandora's Box chosen...", 0, str_Done );
+		// Creatureless libraries leave nothing to choose.
+		if( cc ){
+			int revealed_by_pandoras_box[1] = {corpses[internal_rand(cc)]};
+			show_deck( player, revealed_by_pandoras_box, 1, "Pandora's Box chosen...", 0, str_Done );
 
-		token_generation_t token;
-		default_token_definition(player, card, cards_data[revealed_by_pandoras_box[0]].id, &token);
-		token.no_sleight = 1;
+			token_generation_t token;
+			default_token_definition(player, card, cards_data[revealed_by_pandoras_box[0]].id, &token);
+			token.no_sleight = 1;
 
-		APNAP(p, {
-					if( player_flips_a_coin(instance->parent_controller, instance->parent_card, p) ){
-						token.t_player = p;
-						generate_token(&token);
-					}
-				};
-		);
+			APNAP(p, {
+						if( player_flips_a_coin(instance->parent_controller, instance->parent_card, p) ){
+							token.t_player = p;
+							generate_token(&token);
+						}
+					};
+			);
+		}
 	}
 
 	return generic_activated_ability(player, card, event, GAA_UNTAPPED, MANACOST_X(3), 0, NULL, NULL);
@@ -993,7 +996,7 @@ int card_power_struggle(int player, int card, event_t event){
 			}
 		}
 		if( ppc ){
-			int my_permanent_to_give = players_permanents[ppc];
+			int my_permanent_to_give = players_permanents[0];
 			if( ppc > 1 ){
 				my_permanent_to_give = players_permanents[internal_rand(ppc)];
 			}

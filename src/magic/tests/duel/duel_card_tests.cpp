@@ -8551,3 +8551,40 @@ TEST(MulliganPresentation, StatusUsesExplicitArgumentsAndBoundsTheMessage) {
   EXPECT_EQ(bounded.text[7], '\0');
   EXPECT_EQ(std::string(bounded.guard, sizeof(bounded.guard)), "XXXXXXXX");
 }
+
+TEST(PandorasBox, DoesNothingWhenNoLibraryHoldsANonartifactCreature) {
+  for(int owner:{0,1})for(unsigned seed=1;seed<=8;++seed) {
+    SCOPED_TRACE(::testing::Message()<<"owner="<<owner<<" seed="<<seed);
+    Refs refs;load_fixture(refs,"empty_main",seed);duel_test_set_turn(owner,0);
+    auto box=duel_test_add(owner,DUEL_ZONE_BATTLEFIELD,863,DUEL_STATE_UNTAPPED);
+    for(int p:{0,1})duel_test_add(p,DUEL_ZONE_LIBRARY,3009,0); // Mind Stone: no creatures anywhere.
+    duel_test_prepare_fixture();
+    duel_test_set_mana(owner,0,3);
+    const int before[2]={duel_test_zone_count(0,DUEL_ZONE_BATTLEFIELD),duel_test_zone_count(1,DUEL_ZONE_BATTLEFIELD)};
+    ASSERT_TRUE(duel_test_activate(box));duel_test_resolve();duel_test_refresh();
+    EXPECT_TRUE(duel_test_inspect(box).in_play);
+    for(int p:{0,1})EXPECT_EQ(duel_test_zone_count(p,DUEL_ZONE_BATTLEFIELD),before[p]);
+  }
+}
+TEST(PowerStruggle, ExchangesTheOnlyEligiblePermanent) {
+  for(int owner:{0,1}) {
+    SCOPED_TRACE(::testing::Message()<<"owner="<<owner);
+    Refs refs;load_fixture(refs,"empty_main",123);duel_test_set_turn(1-owner,0);
+    for(int p:{0,1})for(int color=0;color<6;++color)duel_test_set_mana(p,color,0);
+    duel_test_add(owner,DUEL_ZONE_BATTLEFIELD,867,0);
+    duel_test_add(owner,DUEL_ZONE_BATTLEFIELD,492,DUEL_STATE_UNTAPPED); // Dragon Engine.
+    duel_test_add(1-owner,DUEL_ZONE_BATTLEFIELD,3009,DUEL_STATE_UNTAPPED); // Mind Stone.
+    for(int p:{0,1})duel_test_add(p,DUEL_ZONE_LIBRARY,0,0);
+    duel_test_prepare_fixture();
+    duel_test_advance_turn();
+    ASSERT_TRUE(duel_test_untap_step(owner));
+    ASSERT_TRUE(duel_test_upkeep_step(owner));duel_test_resolve();duel_test_refresh();
+    auto controls=[](int player,int csvid) {
+      for(int index=0;index<duel_test_zone_count(player,DUEL_ZONE_BATTLEFIELD);++index)
+        if(duel_test_inspect(duel_test_permanent_at(player,index)).csvid==csvid)return true;
+      return false;
+    };
+    EXPECT_TRUE(controls(owner,3009));
+    EXPECT_TRUE(controls(1-owner,492));
+  }
+}
