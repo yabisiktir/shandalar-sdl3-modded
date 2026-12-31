@@ -57,6 +57,8 @@ void manalinkeh_draw_smallcard_activation_card(HDC hdc, RECT *rect, int csvid, i
                                                int parent_player, int parent_card);
 void manalinkeh_draw_smallcard_special_effect_card(HDC hdc, RECT *rect, int csvid, int player,
                                                    int card);
+int manalinkeh_card_instances_should_be_displayed_identically(card_instance_t *inst1,
+                                                              card_instance_t *inst2);
 void draw_activation_small_card(HDC dc, RECT *rect, card_id_t card_id, int player, int card, int attached_player, int attached_card);
 void draw_cardclass_small_card(HDC dc, RECT *rect, unsigned int player, int card, int ui_flags,
                                unsigned int target_ui_flags, int parent_card, int activation, int upkeep);
@@ -585,6 +587,13 @@ int card_snapshots_match_for_redraw(card_instance_t *old_snapshot, card_instance
     unchanged = 0;
   }
   if ((char)new_snapshot->kill_code != (char)old_snapshot->kill_code)
+  {
+    unchanged = 0;
+  }
+  /* ManalinkEh draws more than the checks above know of, such as the orange
+     outline of a resolving trigger and its extra kinds of counters. */
+  if (g_duel_manalink_card_drawing != 0 &&
+      !manalinkeh_card_instances_should_be_displayed_identically(old_snapshot, new_snapshot))
   {
     unchanged = 0;
   }
