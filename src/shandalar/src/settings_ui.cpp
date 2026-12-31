@@ -7,6 +7,8 @@
 #include "platform/winuser_compat.h"
 #include "platform/winuser_sdl_compositor.h"
 #include "duel_display.h"
+#include "decks_ui.h"
+#include "ui_theme.h"
 
 #include <SDL3/SDL.h>
 #include <imgui.h>
@@ -21,9 +23,15 @@ void manalinkeh_apply_setting_line(const char *line);
 void shandalar_win32_imgui_set_overlay(void (*draw)(void));
 void shandalar_win32_imgui_set_settings_action(void (*open)(void));
 }
-ImFont *shandalar_win32_imgui_font(const char *file, int pixel_size);
 
 namespace {
+
+using ui::colour;
+using ui::font;
+using ui::kHeight;
+using ui::push;
+
+const ShandalarDecksPanels *g_decks; /* My Decks, in Magic Duel */
 
 /* ---- What can be set -------------------------------------------------------- */
 
@@ -139,12 +147,14 @@ struct Page {
   const char *name;
   const Item *items;
   int count;
+  bool decks = false; /* drawn by the deck screens */
 };
 
 const Page kPages[] = {
     {"Display", kDisplay, (int)(sizeof(kDisplay) / sizeof(kDisplay[0]))},
     {"Play", kPlay, (int)(sizeof(kPlay) / sizeof(kPlay[0]))},
     {"Opponent", kOpponent, (int)(sizeof(kOpponent) / sizeof(kOpponent[0]))},
+    {"Decks", nullptr, 0, true},
     {"Testing", kTesting, (int)(sizeof(kTesting) / sizeof(kTesting[0]))},
     {"All settings", nullptr, 0},
 };
@@ -272,6 +282,8 @@ bool shown(const Item &item)
  * config.txt, most of which the adventure does not read. */
 bool page_shown(const Page &page)
 {
+  if (page.decks)
+    return !g.adventure && g_decks != nullptr;
   if (!page.items)
     return !g.adventure;
   for (int i = 0; i < page.count; ++i)
@@ -365,112 +377,22 @@ void apply_and_close(void)
   shandalar_win32_set_overlay_input(0);
 }
 
-/* ---- Look ------------------------------------------------------------------ */
-
-const ImU32 kBackdrop = IM_COL32(4, 8, 18, 175);
-const ImU32 kPanel = IM_COL32(20, 27, 46, 250);
-const ImU32 kPanelEdge = IM_COL32(107, 134, 166, 255);
-const ImU32 kSidebar = IM_COL32(14, 19, 34, 255);
-const ImU32 kSelected = IM_COL32(43, 57, 94, 255);
-const ImU32 kGold = IM_COL32(221, 184, 96, 255);
-const ImU32 kText = IM_COL32(232, 236, 242, 255);
-const ImU32 kMuted = IM_COL32(158, 174, 196, 255);
-const ImU32 kDivider = IM_COL32(60, 76, 108, 160);
-const ImU32 kControl = IM_COL32(36, 48, 80, 255);
-const ImU32 kControlHover = IM_COL32(52, 68, 108, 255);
-const ImU32 kOn = IM_COL32(86, 156, 112, 255);
-const ImU32 kOff = IM_COL32(64, 74, 96, 255);
-
-struct Fonts {
-  ImFont *title, *label, *help, *nav, *small;
-} f;
-
-void request_fonts(void)
-{
-  f.title = shandalar_win32_imgui_font("TT0127M_.TTF", 36);
-  f.label = shandalar_win32_imgui_font("TT0300M_.TTF", 27);
-  f.help = shandalar_win32_imgui_font("TT0298M_.TTF", 22);
-  f.nav = shandalar_win32_imgui_font("TT0300M_.TTF", 27);
-  f.small = shandalar_win32_imgui_font("TT0298M_.TTF", 20);
-}
-
-void push(ImFont *font)
-{
-  ImGui::PushFont(font ? font : ImGui::GetIO().Fonts->Fonts[0]);
-}
-
 /* ---- Controls --------------------------------------------------------------- */
-
-const float kHeight = 56.0f; /* touch-sized */
-
-bool toggle(const char *id, bool *on)
-{
-  const ImVec2 size(96.0f, kHeight);
-  const ImVec2 at = ImGui::GetCursorScreenPos();
-  ImDrawList *draw = ImGui::GetWindowDrawList();
-  const bool pressed = ImGui::InvisibleButton(id, size);
-  if (pressed)
-    *on = !*on;
-  const float radius = size.y * 0.5f;
-  draw->AddRectFilled(at, ImVec2(at.x + size.x, at.y + size.y), *on ? kOn : kOff, radius);
-  const float knob_x = *on ? at.x + size.x - radius : at.x + radius;
-  draw->AddCircleFilled(ImVec2(knob_x, at.y + radius + 1.5f), radius - 5.0f, IM_COL32(0, 0, 0, 70));
-  draw->AddCircleFilled(ImVec2(knob_x, at.y + radius), radius - 6.0f, IM_COL32(240, 242, 246, 255));
-  return pressed;
-}
 
 bool segmented(const char *id, const Choice *choices, int count, int *value, float width)
 {
-  const ImVec2 at = ImGui::GetCursorScreenPos();
-  const float each = width / count;
-  ImDrawList *draw = ImGui::GetWindowDrawList();
-  bool changed = false;
-  draw->AddRectFilled(at, ImVec2(at.x + width, at.y + kHeight), kControl, 10.0f);
-  ImGui::PushID(id);
-  push(f.small);
+  const char *labels[8] = {nullptr};
+  int selected = -1;
+  count = SDL_min(count, 8);
   for (int i = 0; i < count; ++i) {
-    const ImVec2 cell(at.x + each * i, at.y);
-    ImGui::SetCursorScreenPos(cell);
-    ImGui::PushID(i);
-    if (ImGui::InvisibleButton("##segment", ImVec2(each, kHeight)) && *value != choices[i].value) {
-      *value = choices[i].value;
-      changed = true;
-    }
-    const bool hovered = ImGui::IsItemHovered();
-    ImGui::PopID();
-    const bool selected = *value == choices[i].value;
-    if (selected || hovered)
-      draw->AddRectFilled(ImVec2(cell.x + 3, cell.y + 3),
-                          ImVec2(cell.x + each - 3, cell.y + kHeight - 3),
-                          selected ? kGold : kControlHover, 8.0f);
-    const ImVec2 text = ImGui::CalcTextSize(choices[i].label);
-    draw->AddText(ImVec2(cell.x + (each - text.x) * 0.5f, cell.y + (kHeight - text.y) * 0.5f),
-                  selected ? IM_COL32(28, 24, 14, 255) : kText, choices[i].label);
+    labels[i] = choices[i].label;
+    if (choices[i].value == *value)
+      selected = i;
   }
-  ImGui::PopFont();
-  ImGui::PopID();
-  ImGui::SetCursorScreenPos(ImVec2(at.x, at.y + kHeight));
-  ImGui::Dummy(ImVec2(width, 0));
-  return changed;
-}
-
-bool round_button(const char *label, ImVec2 size, ImU32 fill, ImU32 text_color)
-{
-  const ImVec2 at = ImGui::GetCursorScreenPos();
-  const bool pressed = ImGui::InvisibleButton(label, size);
-  const bool held = ImGui::IsItemActive();
-  const bool hovered = ImGui::IsItemHovered();
-  ImDrawList *draw = ImGui::GetWindowDrawList();
-  draw->AddRectFilled(at, ImVec2(at.x + size.x, at.y + size.y),
-                      hovered && fill == kControl ? kControlHover : fill, 10.0f);
-  if (held)
-    draw->AddRectFilled(at, ImVec2(at.x + size.x, at.y + size.y), IM_COL32(0, 0, 0, 60), 10.0f);
-  const char *hidden = SDL_strstr(label, "##");
-  const char *end = hidden ? hidden : label + SDL_strlen(label);
-  const ImVec2 text = ImGui::CalcTextSize(label, end);
-  draw->AddText(ImVec2(at.x + (size.x - text.x) * 0.5f, at.y + (size.y - text.y) * 0.5f),
-                text_color, label, end);
-  return pressed;
+  if (!ui::segmented(id, labels, count, &selected, width))
+    return false;
+  *value = choices[selected].value;
+  return true;
 }
 
 bool number(const Item &item, int *value, float width)
@@ -479,8 +401,8 @@ bool number(const Item &item, int *value, float width)
   const float button = kHeight;
   const float slider = width - button * 2 - 20.0f - 90.0f;
   ImGui::PushID(item.key);
-  push(f.label);
-  if (round_button("-##less", ImVec2(button, kHeight), kControl, kText)) {
+  push(font.label);
+  if (ui::button("-##less", button)) {
     *value = SDL_max(item.minimum, *value - item.step);
     changed = true;
   }
@@ -489,10 +411,10 @@ bool number(const Item &item, int *value, float width)
   ImGui::PushStyleVar(ImGuiStyleVar_GrabMinSize, 36.0f);
   ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 10.0f);
   ImGui::PushStyleVar(ImGuiStyleVar_GrabRounding, 8.0f);
-  ImGui::PushStyleColor(ImGuiCol_FrameBg, kControl);
-  ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, kControlHover);
-  ImGui::PushStyleColor(ImGuiCol_FrameBgActive, kControlHover);
-  ImGui::PushStyleColor(ImGuiCol_SliderGrab, kGold);
+  ImGui::PushStyleColor(ImGuiCol_FrameBg, colour.control);
+  ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, colour.control_hover);
+  ImGui::PushStyleColor(ImGuiCol_FrameBgActive, colour.control_hover);
+  ImGui::PushStyleColor(ImGuiCol_SliderGrab, colour.accent);
   ImGui::PushStyleColor(ImGuiCol_SliderGrabActive, IM_COL32(240, 206, 120, 255));
   ImGui::SetNextItemWidth(slider);
   int dragged = *value;
@@ -508,7 +430,7 @@ bool number(const Item &item, int *value, float width)
   ImGui::PopStyleColor(5);
   ImGui::PopStyleVar(4);
   ImGui::SameLine(0, 10.0f);
-  if (round_button("+##more", ImVec2(button, kHeight), kControl, kText)) {
+  if (ui::button("+##more", button)) {
     *value = SDL_min(item.maximum, *value + item.step);
     changed = true;
   }
@@ -516,7 +438,7 @@ bool number(const Item &item, int *value, float width)
   const std::string text = std::to_string(*value);
   const ImVec2 at = ImGui::GetCursorScreenPos();
   ImGui::GetWindowDrawList()->AddText(
-      ImVec2(at.x, at.y + (kHeight - ImGui::GetFontSize()) * 0.5f), kGold, text.c_str());
+      ImVec2(at.x, at.y + (kHeight - ImGui::GetFontSize()) * 0.5f), colour.accent, text.c_str());
   ImGui::Dummy(ImVec2(76.0f, kHeight));
   ImGui::PopFont();
   ImGui::PopID();
@@ -577,7 +499,7 @@ void card_size_preview(int divisor, float width)
                         ImVec2(hand_x + hand_w * 0.7f, y + step * 0.45f),
                         IM_COL32(60, 52, 40, 255));
   }
-  draw->AddRect(at, end, kPanelEdge, 6.0f);
+  draw->AddRect(at, end, colour.panel_edge, 6.0f);
   ImGui::Dummy(ImVec2(width, height));
 }
 
@@ -590,31 +512,22 @@ void row_text(const char *label, const char *help, bool changed, float text_widt
 {
   ImDrawList *draw = ImGui::GetWindowDrawList();
   const ImVec2 at = ImGui::GetCursorScreenPos();
-  push(f.label);
+  push(font.label);
   if (changed)
-    draw->AddCircleFilled(ImVec2(at.x - 14.0f, at.y + ImGui::GetFontSize() * 0.55f), 5.0f, kGold);
+    draw->AddCircleFilled(ImVec2(at.x - 14.0f, at.y + ImGui::GetFontSize() * 0.55f), 5.0f, colour.accent);
   ImGui::PushTextWrapPos(at.x - ImGui::GetWindowPos().x + text_width); /* window-relative */
-  ImGui::PushStyleColor(ImGuiCol_Text, kText);
+  ImGui::PushStyleColor(ImGuiCol_Text, colour.text);
   ImGui::TextUnformatted(label);
   ImGui::PopStyleColor();
   ImGui::PopFont();
   if (help && help[0]) {
-    push(f.help);
-    ImGui::PushStyleColor(ImGuiCol_Text, kMuted);
+    push(font.help);
+    ImGui::PushStyleColor(ImGuiCol_Text, colour.muted);
     ImGui::TextWrapped("%s", help);
     ImGui::PopStyleColor();
     ImGui::PopFont();
   }
   ImGui::PopTextWrapPos();
-}
-
-void divider(void)
-{
-  const ImVec2 at = ImGui::GetCursorScreenPos();
-  ImGui::GetWindowDrawList()->AddLine(ImVec2(at.x, at.y + 12.0f),
-                                      ImVec2(at.x + ImGui::GetContentRegionAvail().x, at.y + 12.0f),
-                                      kDivider, 1.0f);
-  ImGui::Dummy(ImVec2(0, 24.0f));
 }
 
 /* A "Reset" under the control, when the player chose something. */
@@ -623,14 +536,14 @@ void reset_link(const char *key, float x)
   if (!shandalar_user_setting(key))
     return;
   ImGui::SetCursorScreenPos(ImVec2(x, ImGui::GetCursorScreenPos().y + 6.0f));
-  push(f.small);
+  push(font.small);
   ImGui::PushID(key);
   const ImVec2 size = ImGui::CalcTextSize("Reset to config.txt");
   const ImVec2 at = ImGui::GetCursorScreenPos();
   if (ImGui::InvisibleButton("##reset", ImVec2(size.x + 16, size.y + 16)))
     shandalar_user_setting_set(key, nullptr);
   ImGui::GetWindowDrawList()->AddText(ImVec2(at.x + 8, at.y + 8),
-                                      ImGui::IsItemHovered() ? kText : kGold,
+                                      ImGui::IsItemHovered() ? colour.text : colour.accent,
                                       "Reset to config.txt");
   ImGui::PopID();
   ImGui::PopFont();
@@ -648,8 +561,8 @@ void item_row(const Item &item, float width)
   ImGui::BeginGroup();
   row_text(item.label, item.help, changed, text_width);
   if (!item.live && in_duel()) {
-    push(f.small);
-    ImGui::PushStyleColor(ImGuiCol_Text, kGold);
+    push(font.small);
+    ImGui::PushStyleColor(ImGuiCol_Text, colour.accent);
     ImGui::TextUnformatted("From the next duel");
     ImGui::PopStyleColor();
     ImGui::PopFont();
@@ -663,7 +576,7 @@ void item_row(const Item &item, float width)
   case kToggle: {
     bool on = value != 0;
     ImGui::SetCursorScreenPos(ImVec2(control_x + kControlWidth - 96.0f, start.y));
-    if (toggle("##toggle", &on))
+    if (ui::toggle("##toggle", &on))
       choose(item.key, on ? "1" : "0");
     break;
   }
@@ -673,8 +586,8 @@ void item_row(const Item &item, float width)
     for (int i = 0; i < item.choice_count; ++i)
       known = known || item.choices[i].value == value;
     if (!known && item.kind == kCardSize) {
-      push(f.small);
-      ImGui::PushStyleColor(ImGuiCol_Text, kMuted);
+      push(font.small);
+      ImGui::PushStyleColor(ImGuiCol_Text, colour.muted);
       ImGui::Text("Now: %d (from config.txt)", value);
       ImGui::PopStyleColor();
       ImGui::PopFont();
@@ -698,21 +611,21 @@ void item_row(const Item &item, float width)
   const float bottom = SDL_max(text_bottom, ImGui::GetItemRectMax().y);
   ImGui::SetCursorScreenPos(ImVec2(start.x, bottom));
   ImGui::PopID();
-  divider();
+  ui::divider();
 }
 
 void all_settings_page(float width)
 {
   const float field = 300.0f;
-  push(f.help);
-  ImGui::PushStyleColor(ImGuiCol_Text, kMuted);
+  push(font.help);
+  ImGui::PushStyleColor(ImGuiCol_Text, colour.muted);
   ImGui::PushTextWrapPos(ImGui::GetCursorScreenPos().x - ImGui::GetWindowPos().x + width);
   ImGui::TextWrapped("Every value, as config.txt has it. What you change here is kept for this "
                      "device and wins over config.txt.");
   ImGui::PopTextWrapPos();
   ImGui::PopStyleColor();
   ImGui::PopFont();
-  divider();
+  ui::divider();
   for (const std::string &key : g.all_keys) {
     const ImVec2 start = ImGui::GetCursorScreenPos();
     const FileEntry *entry = file_entry(key.c_str());
@@ -724,13 +637,13 @@ void all_settings_page(float width)
     const float text_bottom = ImGui::GetItemRectMax().y;
     ImGui::SetCursorScreenPos(ImVec2(start.x + width - field, start.y));
     ImGui::BeginGroup();
-    push(f.label);
+    push(font.label);
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding,
                         ImVec2(12.0f, (kHeight - ImGui::GetFontSize()) * 0.5f));
     ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 10.0f);
-    ImGui::PushStyleColor(ImGuiCol_FrameBg, kControl);
-    ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, kControlHover);
-    ImGui::PushStyleColor(ImGuiCol_Text, kText);
+    ImGui::PushStyleColor(ImGuiCol_FrameBg, colour.control);
+    ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, colour.control_hover);
+    ImGui::PushStyleColor(ImGuiCol_Text, colour.text);
     ImGui::SetNextItemWidth(field);
     if (g.editing != key) {
       SDL_strlcpy(g.edit_buffer, value_of(key.c_str()).c_str(), sizeof(g.edit_buffer));
@@ -749,19 +662,19 @@ void all_settings_page(float width)
     ImGui::EndGroup();
     ImGui::SetCursorScreenPos(ImVec2(start.x, SDL_max(text_bottom, ImGui::GetItemRectMax().y)));
     ImGui::PopID();
-    divider();
+    ui::divider();
   }
   if (shandalar_user_settings_count() > 0) {
-    push(f.label);
-    if (round_button("Forget all my changes", ImVec2(330.0f, kHeight), kControl, kText)) {
+    push(font.label);
+    if (ui::button("Forget all my changes", 330.0f)) {
       while (shandalar_user_settings_count() > 0)
         shandalar_user_setting_set(shandalar_user_settings_key(0), nullptr);
     }
     ImGui::PopFont();
     ImGui::Dummy(ImVec2(0, 20.0f));
   }
-  push(f.small);
-  ImGui::PushStyleColor(ImGuiCol_Text, kMuted);
+  push(font.small);
+  ImGui::PushStyleColor(ImGuiCol_Text, colour.muted);
   ImGui::TextWrapped("Kept in %s", shandalar_user_settings_path() ? shandalar_user_settings_path() : "?");
   ImGui::PopStyleColor();
   ImGui::PopFont();
@@ -769,84 +682,32 @@ void all_settings_page(float width)
 
 /* ---- The screen ------------------------------------------------------------- */
 
-/* A finger drags the rows (not from a control: sliders drag themselves), and
- * they glide on when it lets go. */
-void finger_scroll(void)
-{
-  static bool dragging;
-  static float velocity;
-  const ImGuiIO &io = ImGui::GetIO();
-  if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
-    dragging = ImGui::IsWindowHovered() && !ImGui::IsAnyItemHovered();
-    velocity = 0.0f;
-  }
-  if (dragging && ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
-    ImGui::SetScrollY(ImGui::GetScrollY() - io.MouseDelta.y);
-    if (io.DeltaTime > 0.0f)
-      velocity += (-io.MouseDelta.y / io.DeltaTime - velocity) * 0.4f;
-  } else {
-    dragging = false;
-    if (SDL_fabsf(velocity) > 20.0f) {
-      ImGui::SetScrollY(ImGui::GetScrollY() + velocity * io.DeltaTime);
-      velocity *= SDL_expf(-4.0f * io.DeltaTime);
-    } else {
-      velocity = 0.0f;
-    }
-  }
-  if (io.MouseWheel != 0.0f)
-    velocity = 0.0f;
-}
-
 void draw_settings(void)
 {
-  const ImVec2 display = ImGui::GetIO().DisplaySize;
-  const float margin = 16.0f;
-  const ImVec2 panel_min(margin, margin);
-  const ImVec2 panel_max(display.x - margin, display.y - margin);
-  const float header = 84.0f;
+  const float header = ui::kHeader;
   const float sidebar = 236.0f;
-
-  ImGui::SetNextWindowPos(ImVec2(0, 0));
-  ImGui::SetNextWindowSize(display);
-  if (g.just_opened)
-    ImGui::SetNextWindowFocus();
+  const ui::Screen frame = ui::begin_screen("##settings", "Settings", g.just_opened);
   g.just_opened = false;
-  ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
-  ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
-  ImGui::Begin("##settings", nullptr,
-               ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
-                   ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBackground |
-                   ImGuiWindowFlags_NoScrollWithMouse);
-  ImDrawList *draw = ImGui::GetWindowDrawList();
-  draw->AddRectFilled(ImVec2(0, 0), display, kBackdrop);
-  draw->AddRectFilled(ImVec2(panel_min.x + 2, panel_min.y + 4),
-                      ImVec2(panel_max.x + 2, panel_max.y + 4), IM_COL32(0, 0, 0, 120), 14.0f);
-  draw->AddRectFilled(panel_min, panel_max, kPanel, 14.0f);
-  draw->AddRectFilled(ImVec2(panel_min.x, panel_min.y + header), ImVec2(panel_min.x + sidebar, panel_max.y),
-                      kSidebar, 14.0f, ImDrawFlags_RoundCornersBottomLeft);
-  draw->AddLine(ImVec2(panel_min.x, panel_min.y + header), ImVec2(panel_max.x, panel_min.y + header),
-                kPanelEdge, 1.0f);
-  draw->AddRect(panel_min, panel_max, kPanelEdge, 14.0f, 0, 1.5f);
+  const ImVec2 panel_min = frame.min;
+  const ImVec2 panel_max = frame.max;
+  ImDrawList *draw = frame.draw;
+  ui::side_column(draw, ImVec2(panel_min.x, panel_min.y + header + 1.0f),
+                  ImVec2(panel_min.x + sidebar, panel_max.y),
+                  ImDrawFlags_RoundCornersBottomLeft);
 
-  /* Header: the title, and Done. */
-  push(f.title);
-  draw->AddText(ImVec2(panel_min.x + 28.0f, panel_min.y + (header - ImGui::GetFontSize()) * 0.5f),
-                kGold, "Settings");
-  ImGui::PopFont();
+  /* Header: a note, and Done. */
   if (!g.note.empty()) {
-    push(f.help);
+    push(font.help);
     draw->AddText(ImVec2(panel_min.x + sidebar + 24.0f,
                          panel_min.y + (header - ImGui::GetFontSize()) * 0.5f),
-                  kMuted, g.note.c_str());
+                  colour.muted, g.note.c_str());
     ImGui::PopFont();
   }
-  push(f.nav);
   ImGui::SetCursorScreenPos(ImVec2(panel_max.x - 20.0f - 160.0f, panel_min.y + (header - kHeight) * 0.5f));
-  const bool done = round_button("Done", ImVec2(160.0f, kHeight), kGold, IM_COL32(28, 24, 14, 255));
-  ImGui::PopFont();
+  const bool done = ui::button("Done", 160.0f, ui::kMain);
 
   /* The pages. */
-  push(f.nav);
+  push(font.nav);
   int place = 0;
   for (int i = 0; i < kPageCount; ++i) {
     if (!page_shown(kPages[i]))
@@ -863,12 +724,12 @@ void draw_settings(void)
     ImGui::PopID();
     const bool selected = g.page == i;
     if (selected || hovered)
-      draw->AddRectFilled(at, ImVec2(at.x + sidebar - 24.0f, at.y + 70.0f),
-                          selected ? kSelected : IM_COL32(30, 40, 66, 255), 10.0f);
+      ui::surface(draw, at, ImVec2(at.x + sidebar - 24.0f, at.y + 70.0f),
+                  selected ? colour.selected : colour.hovered);
     if (selected)
-      draw->AddRectFilled(ImVec2(at.x, at.y + 14.0f), ImVec2(at.x + 5.0f, at.y + 56.0f), kGold, 2.0f);
+      draw->AddRectFilled(ImVec2(at.x, at.y + 14.0f), ImVec2(at.x + 5.0f, at.y + 56.0f), colour.accent, 2.0f);
     draw->AddText(ImVec2(at.x + 22.0f, at.y + (70.0f - ImGui::GetFontSize()) * 0.5f),
-                  selected ? kText : kMuted, kPages[i].name);
+                  selected ? colour.text : colour.muted, kPages[i].name);
   }
   ImGui::PopFont();
 
@@ -876,16 +737,12 @@ void draw_settings(void)
   const ImVec2 content_min(panel_min.x + sidebar + 8.0f, panel_min.y + header + 4.0f);
   const ImVec2 content_size(panel_max.x - content_min.x - 14.0f, panel_max.y - content_min.y - 4.0f);
   ImGui::SetCursorScreenPos(content_min);
-  ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(26.0f, 20.0f)); /* room for the dot */
-  ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, 10.0f);
-  ImGui::PushStyleColor(ImGuiCol_ChildBg, IM_COL32(0, 0, 0, 0));
-  ImGui::PushStyleColor(ImGuiCol_ScrollbarBg, IM_COL32(0, 0, 0, 0));
-  ImGui::PushStyleColor(ImGuiCol_ScrollbarGrab, kSelected);
-  ImGui::BeginChild("##rows", content_size, ImGuiChildFlags_AlwaysUseWindowPadding);
-  finger_scroll();
+  ui::begin_scroll("##rows", content_size, ImVec2(26.0f, 20.0f)); /* room for the dot */
   const float width = ImGui::GetContentRegionAvail().x - 24.0f;
   const Page &page = kPages[g.page];
-  if (page.items) {
+  if (page.decks) {
+    g_decks->settings_page(width);
+  } else if (page.items) {
     for (int i = 0; i < page.count; ++i)
       if (shown(page.items[i]))
         item_row(page.items[i], width);
@@ -893,12 +750,8 @@ void draw_settings(void)
     all_settings_page(width);
   }
   ImGui::Dummy(ImVec2(0, 40.0f));
-  ImGui::EndChild();
-  ImGui::PopStyleColor(3);
-  ImGui::PopStyleVar(2);
-
-  ImGui::End();
-  ImGui::PopStyleVar(2);
+  ui::end_scroll();
+  ui::end_screen();
 
   if (done || ImGui::IsKeyPressed(ImGuiKey_Escape, false))
     apply_and_close();
@@ -970,7 +823,9 @@ void draw_gear(void)
 
 void draw_overlay(void)
 {
-  request_fonts();
+  ui::request_fonts();
+  if (g_decks && g_decks->draw())
+    return;
   if (g.open)
     draw_settings();
   else
@@ -986,6 +841,11 @@ extern "C" void shandalar_settings_ui_install(int in_adventure)
     g.page = 0;
   shandalar_win32_imgui_set_overlay(draw_overlay);
   shandalar_win32_imgui_set_settings_action(open_settings);
+}
+
+void shandalar_settings_ui_set_decks(const ShandalarDecksPanels *panels)
+{
+  g_decks = panels;
 }
 
 extern "C" void shandalar_settings_ui_remove(void)

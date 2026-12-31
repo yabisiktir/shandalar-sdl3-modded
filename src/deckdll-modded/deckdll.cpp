@@ -27,6 +27,7 @@
 extern "C" {
 #include "platform/cheat_options.h"
 }
+#include "platform/deck_folder.h"
 
 extern "C" HWND global_decksurface_hwnd;
 extern "C" HWND global_horzlist_hwnd;
@@ -2765,7 +2766,12 @@ dlgproc_LoadDeck(HWND hdlg, UINT msg, WPARAM wparam, LPARAM lparam)
 
 			File g(path, "r", true);
 			if (g.ok())
-			  SendDlgItemMessage(hdlg, RES_LOADDECK_DECKLIST, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(deckname));
+			  {
+			    char item[sizeof line + sizeof SHANDALAR_DECK_MARK];
+			    sprintf(item, "%s%s", deckname,
+				    shandalar_deck_is_players(deckname) ? SHANDALAR_DECK_MARK : "");
+			    SendDlgItemMessage(hdlg, RES_LOADDECK_DECKLIST, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(item));
+			  }
 		      }
 		  }
 	      }
@@ -2804,6 +2810,8 @@ dlgproc_LoadDeck(HWND hdlg, UINT msg, WPARAM wparam, LPARAM lparam)
 	      SendDlgItemMessage(hdlg, RES_LOADDECK_DECKLIST, CB_GETLBTEXT,
 				 SendDlgItemMessage(hdlg, RES_LOADDECK_DECKLIST, CB_GETCURSEL, 0, 0),
 				 reinterpret_cast<LPARAM>(filename));
+	      if (char* mark = strstr(filename, SHANDALAR_DECK_MARK))
+		*mark = '\0';
 	      sprintf(global_loaddeck_dlg_filename, "%s%s.dck", global_playdeck_path, filename);
 	      EndDialog(hdlg, 1);
 	      break;
@@ -5306,6 +5314,11 @@ wndproc_DeckSurfaceClass(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam)
 	    AppendMenu(global_decksurface_popup, MF_ENABLED, RES_MENU_NEWDECK, text_lines[0]);
 	    AppendMenu(global_decksurface_popup, MF_ENABLED, RES_MENU_LOADDECK, text_lines[1]);
 	    AppendMenu(global_decksurface_popup, MF_ENABLED, RES_MENU_SAVEDECK, text_lines[2]);
+	    if (shandalar_deck_screens())
+	      {
+		AppendMenu(global_decksurface_popup, MF_ENABLED, RES_MENU_IMPORTDECK, "Import deck...");
+		AppendMenu(global_decksurface_popup, MF_ENABLED, RES_MENU_EXPORTDECK, "Export deck...");
+	      }
 
 	    AppendMenu(global_decksurface_popup, MF_SEPARATOR, 0, NULL);
 
@@ -5473,6 +5486,29 @@ wndproc_DeckSurfaceClass(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam)
 
 	    case RES_MENU_SAVEDECK:
 	      SendMessage(global_main_hwnd, WM_COMMAND, RES_MAINMENU_SAVEDECK, 0);
+	      return 0;
+
+	    case RES_MENU_IMPORTDECK:
+	      if (ShandalarDeckScreens screens = shandalar_deck_screens())
+		screens(SHANDALAR_DECKS_IMPORT, NULL, global_main_hwnd);
+	      return 0;
+
+	    case RES_MENU_EXPORTDECK:
+	      if (ShandalarDeckScreens screens = shandalar_deck_screens())
+		{
+		  /* Export reads the deck's file: save what is on the table first. */
+		  char path[2 * MAX_PATH + 40];
+		  sprintf(path, "%s%s.dck", global_playdeck_path, global_deckname);
+		  bool saved;
+		  {
+		    File f(path, "rt", true);
+		    saved = f.ok() && !global_deck_was_edited;
+		  }
+		  if (!saved &&
+		      SendMessage(global_main_hwnd, WM_COMMAND, RES_MAINMENU_SAVEDECK, 0) == 2)
+		    return 0;
+		  screens(SHANDALAR_DECKS_EXPORT, global_deckname, global_main_hwnd);
+		}
 	      return 0;
 
 	    case RES_MENU_EXIT:
@@ -6702,6 +6738,8 @@ wndproc_MainClass(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam)
 		case 2:	SetWindowText(button_deck_num[3], text_lines[5]);	break;
 	      }
 	  }
+	/* A deck My Decks asked for, once the windows are there. */
+	PostMessage(hwnd, WM_COMMAND, SHANDALAR_DECKS_OPEN_COMMAND, 0);
 	return 0;
 
       case WM_INITMENU:
@@ -7040,6 +7078,24 @@ wndproc_MainClass(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam)
             case RES_MAINMENU_DEBUG_ADD_CARD:
               add_debug_card_to_deck(hwnd);
               break;
+
+	    case SHANDALAR_DECKS_OPEN_COMMAND:
+	      {
+		char name[64];
+		if (shandalar_deck_take_edit_next(name, sizeof(name))
+		    && (!global_deck_was_edited || ask_about_saving_deck()))
+		  {
+		    sprintf(global_deck_filename, "%s%s.dck", global_playdeck_path, name);
+		    if (load_deck(global_deck_filename))
+		      {
+			InvalidateRect(global_title_hwnd, NULL, TRUE);
+			global_deck_was_edited = false;
+		      }
+		    else
+		      popup_loaded(hwnd, "DECKBUILDER", "DECKLOADERROR", global_deck_filename);
+		  }
+	      }
+	      break;
 
 	    case RES_MAINMENU_LOADDECK:
 	      if ((!global_deck_was_edited || ask_about_saving_deck())

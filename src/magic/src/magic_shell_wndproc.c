@@ -2,6 +2,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <windows.h>
+#include "platform/deck_folder.h"
 #include "cardartlib/src/palette.h"
 #include "deckdll/src/shared_resources.h"
 #include "deckdll/src/magsnd.h"
@@ -540,6 +541,29 @@ static shell_open_callback_t shell_open_callbacks[5][10] = {
     {0},
     {shell_open_screen_name, shell_open_records_placeholder}};
 
+#ifdef MAGIC_SHELL_PORT
+static void shell_open_my_decks(RECT *rect)
+{
+  (void)rect;
+  if (shandalar_deck_screens() != NULL)
+    shandalar_deck_screens()(SHANDALAR_DECKS_LIBRARY, NULL, NULL);
+}
+
+/* The Tools page's third button; the game's own text has two. */
+static void shell_add_my_decks(void)
+{
+  startup_dialog_page_t *page = SHELL_PAGE(1);
+  startup_dialog_choice_t *choice = &page->choices[page->choice_count];
+  if (shandalar_deck_screens() == NULL || page->choice_count >= STARTUP_DIALOG_CHOICE_CAPACITY)
+    return;
+  memset(choice, 0, sizeof(*choice));
+  strcpy(choice->label, "My Decks");
+  strcpy(choice->description, "Import, export and tidy your decks.");
+  choice->action = shell_open_my_decks;
+  ++page->choice_count;
+}
+#endif
+
 // GLOBAL: MAGIC 0x0057ed28
 static shell_close_callback_t shell_close_callbacks[5][10] = {
     {shell_close_single_duel, shell_close_gauntlet, shell_close_sealed_deck,
@@ -640,6 +664,9 @@ static int shell_initialize_pages(void)
   shell_initialize_page(0, "SHELLSCREEN_DUEL");
   SetRect(&SHELL_PAGE(1)->page_rect, 0x21, 0x92, 0x8d, 0xfe);
   shell_initialize_page(1, "SHELLSCREEN_TOOLS");
+#ifdef MAGIC_SHELL_PORT
+  shell_add_my_decks();
+#endif
   SetRect(&SHELL_PAGE(2)->page_rect, 0x17, 0xfc, 0x83, 0x168);
   shell_initialize_page(2, "SHELLSCREEN_METAGAME");
   SetRect(&SHELL_PAGE(3)->page_rect, 0x23, 0x16a, 0x8f, 0x1d6);
@@ -1482,6 +1509,14 @@ LRESULT CALLBACK magic_shell_window_proc(HWND hwnd, UINT msg, WPARAM wparam, LPA
 
   switch (msg)
   {
+#ifdef MAGIC_SHELL_PORT
+  case SHANDALAR_DECKS_BUILDER_MESSAGE:
+  {
+    RECT unused = {0};
+    shell_open_deck_builder(&unused);
+    return 0;
+  }
+#endif
   case 0x496:
     if (wparam != 0)
     {

@@ -1,6 +1,7 @@
 #include "platform/file_io.h"
 #include "platform/mod_overlay.h"
 #include "platform/legacy_io.h"
+#include "platform/deck_folder.h"
 #include <SDL3/SDL.h>
 #include <string.h>
 
@@ -126,6 +127,15 @@ int shandalar_list_files(const char *pattern, ShandalarFileList *list)
 #else
   SDL_EnumerateDirectory(directory, append_disk_file, &builder);
 #endif
+  /* The player's own decks are part of PlayDeck (deck_folder.h). Names in both
+   * are dropped to one below. */
+  if (shandalar_deck_is_playdeck_folder(directory)) {
+    const char *decks = shandalar_deck_user_folder();
+    if (decks) {
+      builder.mod_count = 0;
+      SDL_EnumerateDirectory(decks, append_disk_file, &builder);
+    }
+  }
   SDL_free(path);
   if (builder.failed) { shandalar_free_file_list(list); return 0; }
   if (list->count > 1) {

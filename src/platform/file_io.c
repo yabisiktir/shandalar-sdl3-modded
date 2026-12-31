@@ -3,6 +3,7 @@
 #include "platform/legacy_io.h"
 #include "platform/mod_overlay.h"
 #include "platform/asset_manager.h"
+#include "platform/deck_folder.h"
 #include <SDL3/SDL_filesystem.h>
 
 #include <stdio.h>
@@ -132,12 +133,18 @@ SDL_IOStream *shandalar_open_file_io(const char *path, const char *mode)
   SDL_IOStreamInterface interface;
   char binary_mode[8];
   size_t mode_length = 0;
+  char deck_path[1024];
 #ifdef __EMSCRIPTEN__
   char user_path[1024];
 #endif
 
   if (!path || !path[0] || !mode || !mode[0])
     return NULL;
+
+  /* Before the mod ZIP: the player's own deck wins over a packaged one. */
+  if (shandalar_deck_redirect(path, strchr(mode, 'r') == NULL || strchr(mode, '+') != NULL,
+                              deck_path, sizeof(deck_path)))
+    path = deck_path;
 
 #ifdef __EMSCRIPTEN__
   if (shandalar_user_data_path(path, user_path, sizeof(user_path))) {

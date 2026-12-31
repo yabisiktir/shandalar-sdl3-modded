@@ -21,6 +21,7 @@
 #include "platform/winuser_imgui_bridge.h"
 #include "platform/user_settings.h"
 #include "duel_display.h"
+#include "decks_ui.h"
 
 extern char global_base_directory[0x105];
 void set_global_base_directory(char *path);
@@ -188,6 +189,7 @@ int magic_shell_port_main(HINSTANCE instance, int show, int argc, char **argv)
    * duel's UI host for the whole session. */
   shandalar_host_begin_duel();
   shandalar_settings_ui_install(0);
+  shandalar_decks_ui_install();
   /* Magic.exe's screens expect the classic Windows controls. */
   shandalar_win32_imgui_set_classic_controls(1);
   /* Manalink's debug menu: F12 in a duel, no expansion check. */

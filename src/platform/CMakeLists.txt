@@ -8,6 +8,8 @@ add_library(shandalar_platform STATIC
   legacy_io.c
   mod_overlay.c
   dictionary.c
+  deck_folder.c
+  deck_format.c
   iniparser.c
   profile_cache.c
   winbase_compat.c
@@ -142,9 +144,18 @@ if(SHANDALAR_BUILD_TESTS)
     endforeach()
     add_executable(legacy_io_path_test tests/legacy_io_path_test.c legacy_io.c)
     target_include_directories(legacy_io_path_test PRIVATE "${SHANDALAR_SRC_ROOT}")
+    target_link_libraries(legacy_io_path_test PRIVATE shandalar_platform)
     target_link_options(legacy_io_path_test PRIVATE "-sASYNCIFY=1" "-sFORCE_FILESYSTEM=1")
     add_test(NAME legacy_io_path_test COMMAND node "$<TARGET_FILE:legacy_io_path_test>")
   endif()
+
+  add_executable(deck_format_test tests/deck_format_test.c)
+  target_link_libraries(deck_format_test PRIVATE shandalar_platform)
+  add_test(NAME deck_format_test COMMAND deck_format_test)
+
+  add_executable(deck_folder_test tests/deck_folder_test.c)
+  target_link_libraries(deck_folder_test PRIVATE shandalar_platform shandalar_miniz)
+  add_test(NAME deck_folder_test COMMAND deck_folder_test)
 
   add_executable(gdi_compat_test tests/gdi_compat_test.c)
   target_link_libraries(gdi_compat_test PRIVATE shandalar_platform)

@@ -2,11 +2,16 @@ package dev.shandalar;
 
 import android.app.AlertDialog;
 import android.app.Dialog;
+import android.content.ActivityNotFoundException;
+import android.content.ClipData;
 import android.content.Intent;
+import android.database.Cursor;
+import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.provider.OpenableColumns;
 import android.text.Editable;
 import android.text.InputType;
 import android.text.TextWatcher;
@@ -21,8 +26,13 @@ import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ListView;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
 import java.text.DateFormat;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -244,6 +254,111 @@ public abstract class GameActivity extends SDLActivity {
             // The next start needs fresh C globals.
             System.exit(0);
         }
+    }
+
+    /* My Decks: deck files in and out through the system's file picker. */
+
+    private static final int PICK_DECKS = 0x7d01;
+    private static final int SAVE_DECK = 0x7d02;
+    /** Far more than any zip of decks. */
+    private static final int LARGEST_PICK = 32 * 1024 * 1024;
+
+    private byte[] saving;
+
+    private static native void nativeDeckPicked(byte[] name, byte[] bytes);
+
+    private static native void nativeDeckPickDone();
+
+    /** Called from the game thread; the answer arrives in nativeDeckPicked. */
+    @SuppressWarnings("unused")
+    public void pickDecks() {
+        runOnUiThread(() -> {
+            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE)
+                .setType("*/*")
+                .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+            try {
+                startActivityForResult(intent, PICK_DECKS);
+            } catch (ActivityNotFoundException e) {
+                nativeDeckPickDone();
+            }
+        });
+    }
+
+    /** Called from the game thread: the player says where `bytes` go. */
+    @SuppressWarnings("unused")
+    public void saveDeck(byte[] name, byte[] bytes) {
+        String title = new String(name, StandardCharsets.UTF_8);
+        runOnUiThread(() -> {
+            saving = bytes;
+            Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE)
+                .setType(title.endsWith(".zip") ? "application/zip" : "application/octet-stream")
+                .putExtra(Intent.EXTRA_TITLE, title);
+            try {
+                startActivityForResult(intent, SAVE_DECK);
+            } catch (ActivityNotFoundException e) {
+                saving = null;
+            }
+        });
+    }
+
+    @Override
+    protected void onActivityResult(int request, int result, Intent data) {
+        if (request == PICK_DECKS) {
+            List<Uri> chosen = new ArrayList<>();
+            if (result == RESULT_OK && data != null) {
+                ClipData several = data.getClipData();
+                if (several != null) {
+                    for (int i = 0; i < several.getItemCount(); i++) {
+                        chosen.add(several.getItemAt(i).getUri());
+                    }
+                } else if (data.getData() != null) {
+                    chosen.add(data.getData());
+                }
+            }
+            new Thread(() -> readDecks(chosen), "Decks").start(); // a cloud file takes a while
+        } else if (request == SAVE_DECK) {
+            byte[] bytes = saving;
+            saving = null;
+            if (result == RESULT_OK && data != null && data.getData() != null && bytes != null) {
+                try (OutputStream out = getContentResolver().openOutputStream(data.getData(), "wt")) {
+                    out.write(bytes);
+                } catch (IOException | RuntimeException e) {
+                    android.util.Log.e("Shandalar", "Could not save the deck file", e);
+                }
+            }
+        } else {
+            super.onActivityResult(request, result, data);
+        }
+    }
+
+    private void readDecks(List<Uri> chosen) {
+        for (Uri uri : chosen) {
+            try (InputStream in = getContentResolver().openInputStream(uri)) {
+                ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+                byte[] buffer = new byte[64 * 1024];
+                int read;
+                while ((read = in.read(buffer)) > 0 && bytes.size() <= LARGEST_PICK) {
+                    bytes.write(buffer, 0, read);
+                }
+                nativeDeckPicked(documentName(uri).getBytes(StandardCharsets.UTF_8), bytes.toByteArray());
+            } catch (IOException | RuntimeException e) {
+                android.util.Log.e("Shandalar", "Could not read a deck file", e);
+            }
+        }
+        nativeDeckPickDone();
+    }
+
+    private String documentName(Uri uri) {
+        try (Cursor cursor = getContentResolver().query(uri,
+                new String[] {OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (cursor != null && cursor.moveToFirst() && cursor.getString(0) != null) {
+                return cursor.getString(0);
+            }
+        }
+        String path = uri.getLastPathSegment();
+        return path == null ? "deck" : path;
     }
 
     /** Called from the game thread with one item per line; waits for the player. -1 if cancelled. */

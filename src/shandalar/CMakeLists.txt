@@ -96,6 +96,7 @@ set(shandalar_host_sources
   src/adventure_imgui.cpp
   src/duel_display.c
   src/settings_ui.cpp
+  src/ui_theme.cpp
 )
 # On Android SDL's activity loads the game as a shared library.
 if(ANDROID)
@@ -315,13 +316,16 @@ endif()
 target_sources(magic-duel PRIVATE
   ${shandalar_host_sources}
   src/magic_shell_host.c
+  src/deck_cards.c
+  src/decks_share.cpp
+  src/decks_ui.cpp
   ../deckdll/src/checks.c
   ${SHANDALAR_MAGIC_SHELL_SOURCES}
   ../magic/src/magic_shell_port.c
   ../magic/src/magic_shell_resources.c
 )
 target_compile_definitions(magic-duel PRIVATE SHANDALAR_STANDALONE_DUEL MAGIC_SHELL_PORT)
-target_link_libraries(magic-duel PRIVATE shandalar_duel_engine)
+target_link_libraries(magic-duel PRIVATE shandalar_duel_engine shandalar_miniz)
 target_include_directories(magic-duel PRIVATE "${SHANDALAR_SRC_ROOT}/magic/src")
 set(magic_shell_port_sources
   ${SHANDALAR_MAGIC_SHELL_SOURCES}
@@ -399,10 +403,11 @@ if(IOS)
   target_sources(magic-duel PRIVATE
     src/ios_host.m
     src/ios_report.m
+    src/decks_share_ios.m
     "${ios_icons}"
   )
   set_source_files_properties("${ios_icons}" PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
-  set_source_files_properties(src/ios_host.m src/ios_report.m PROPERTIES
+  set_source_files_properties(src/ios_host.m src/ios_report.m src/decks_share_ios.m PROPERTIES
     COMPILE_OPTIONS "-fobjc-arc;-fmodules")
   target_link_libraries(magic-duel PRIVATE shandalar_miniz
     "-framework UIKit" "-framework UniformTypeIdentifiers" "-framework AuthenticationServices")

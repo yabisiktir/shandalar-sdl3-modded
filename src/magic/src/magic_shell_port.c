@@ -11,6 +11,7 @@
 #include <time.h>
 
 #include "manalinkinterface/manalinkinterface.h"
+#include "platform/deck_folder.h"
 #include "platform/file_io.h"
 #include <SDL3/SDL.h>
 #ifdef SHANDALAR_MOBILE
@@ -548,6 +549,9 @@ BOOL DeleteFileA(LPCSTR path)
   for (i = 0; native[i]; ++i)
     if (native[i] == '\\')
       native[i] = '/';
+  /* Deleting the player's own copy of a deck brings the game's back. */
+  if (shandalar_deck_redirect(native, 0, mapped, sizeof(mapped)))
+    return SDL_RemovePath(mapped);
   return remove(native) == 0;
 }
 
@@ -809,5 +813,15 @@ FILE *magic_shell_fopen(const char *path, const char *mode)
   fclose(source);
   rewind(copy);
   return copy;
+}
+#else
+#undef fopen
+FILE *magic_shell_fopen(const char *path, const char *mode)
+{
+  char deck[1024];
+  if (mode && shandalar_deck_redirect(path, !strchr(mode, 'r') || strchr(mode, '+'), deck,
+                                      sizeof(deck)))
+    path = deck;
+  return fopen(path, mode);
 }
 #endif

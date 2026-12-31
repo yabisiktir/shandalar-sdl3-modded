@@ -1,3 +1,4 @@
+#include "platform/deck_folder.h"
 #include "platform/winuser_imgui_bridge.h"
 
 #include "platform/gdi_compat.h"
@@ -447,6 +448,9 @@ ImFontConfig font_config()
 {
   ImFontConfig config;
   config.RasterizerDensity = g_font_density;
+  /* Latin-1, and the bullet that marks the player's own decks. */
+  static const ImWchar ranges[] = {0x20, 0xFF, 0x2022, 0x2022, 0};
+  config.GlyphRanges = ranges;
   return config;
 }
 
@@ -1074,6 +1078,11 @@ void choose_combo_item(HWND window)
       items += '\n';
     items += item;
   }
+  /* The system's list reads the game's code page, where the mark of the
+   * player's own decks is one byte. */
+  for (size_t at = items.find(SHANDALAR_DECK_MARK); at != std::string::npos;
+       at = items.find(SHANDALAR_DECK_MARK, at))
+    items.replace(at, sizeof(SHANDALAR_DECK_MARK) - 1, " \x95");
   const int chosen = count > 0 ? shandalar_mobile_choose_item(items.c_str(), current) : -1;
   if (chosen >= 0 && chosen < count) {
     SendMessageA(window, CB_SETCURSEL, chosen, 0);

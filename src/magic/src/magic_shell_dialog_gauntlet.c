@@ -8,6 +8,7 @@
 #include "cardartlib/src/palette.h"
 #include "deckdll/src/shared_resources.h"
 #include "game_support.h"
+#include "platform/deck_folder.h"
 #include "global_duel_ui_ids.h"
 #include "global_other.h"
 #include "magic_shell.h"
@@ -163,6 +164,20 @@ LRESULT shell_populate_deck_choices(HWND hwnd, int first_control,
         *s.cursor = '\0';
         strcat(s.display_name, ")");
         fclose(s.deck_file);
+#ifdef MAGIC_SHELL_PORT
+        /* The player's own decks are marked; the name ends at the '.'. */
+        {
+          char name[264];
+          char *dot;
+          snprintf(name, sizeof(name), "%s", s.deck_filename);
+          dot = strrchr(name, '.');
+          if (dot != NULL)
+            *dot = '\0';
+          if (strlen(s.display_name) + sizeof(SHANDALAR_DECK_MARK) <= sizeof(s.display_name) &&
+              shandalar_deck_is_players(name))
+            strcat(s.display_name, SHANDALAR_DECK_MARK);
+        }
+#endif
         if (first_control != -1)
           SendDlgItemMessageA(hwnd, first_control, CB_ADDSTRING, 0,
                               (LPARAM)s.display_name);

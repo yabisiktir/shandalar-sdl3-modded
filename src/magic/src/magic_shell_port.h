@@ -244,6 +244,12 @@ extern OPENFILENAMEA g_duel_save_game_openfilename;
 FILE *magic_shell_fopen(const char *path, const char *mode);
 #undef fopen
 #define fopen magic_shell_fopen
+#else
+/* The player's own decks are outside the game folder (deck_folder.h). */
+#include <stdio.h>
+FILE *magic_shell_fopen(const char *path, const char *mode);
+#undef fopen
+#define fopen magic_shell_fopen
 #endif
 
 /* A "thread" whose work is done a step at a time from a window's timer. Until

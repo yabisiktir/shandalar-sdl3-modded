@@ -1,6 +1,7 @@
 #define SHANDALAR_LEGACY_IO_IMPLEMENTATION
 #include "platform/legacy_io.h"
 #include "platform/asset_manager.h"
+#include "platform/deck_folder.h"
 
 #ifndef _WIN32
 #include <fnmatch.h>
@@ -430,6 +431,7 @@ static int resolve_case_insensitive_components(const char *current,
   struct dirent *entry;
   DIR *dir;
   size_t component_len;
+  int tried_exact = 0;
 
   while (*cursor == '/')
     ++cursor;
@@ -457,9 +459,11 @@ static int resolve_case_insensitive_components(const char *current,
     char exact[1024];
     int written = snprintf(exact, sizeof(exact), "%s/%s",
                            strcmp(current, "/") == 0 ? "" : current, component);
-    if (written > 0 && (size_t)written < sizeof(exact) && access(exact, F_OK) == 0 &&
-        resolve_case_insensitive_components(exact, next, out, out_size))
-      return 1;
+    if (written > 0 && (size_t)written < sizeof(exact) && access(exact, F_OK) == 0) {
+      if (resolve_case_insensitive_components(exact, next, out, out_size))
+        return 1;
+      tried_exact = 1;
+    }
   }
 
   dir = opendir(current);
@@ -470,6 +474,10 @@ static int resolve_case_insensitive_components(const char *current,
     char candidate[1024];
     int written;
     if (strcasecmp(entry->d_name, component) != 0)
+      continue;
+    /* Looking there again would double the work at every level of a path that
+     * does not exist. */
+    if (tried_exact && strcmp(entry->d_name, component) == 0)
       continue;
     if (strcmp(current, "/") == 0)
       written = snprintf(candidate, sizeof(candidate), "/%s", entry->d_name);
@@ -589,6 +597,10 @@ FILE *shandalar_fopen(const char *path, const char *mode)
   char normalized[1024];
   FILE *file;
   int user_data_file = shandalar_user_data_path(path, normalized, sizeof(normalized));
+  /* The player's own decks live beside their saves (deck_folder.h). */
+  if (!user_data_file)
+    user_data_file = shandalar_deck_redirect(path, is_write_mode(mode), normalized,
+                                             sizeof(normalized));
   if (!user_data_file)
     normalize_path_copy(normalized, sizeof(normalized), path);
   if (!user_data_file && mode && mode[0] == 'r') {
