@@ -967,6 +967,16 @@ draw_fullcard_frame(HDC hdc, PicHandleNames framenum, GpImageAttributes** alpha_
 	}
 }
 
+/* As DrawSmallCardTitle's color: 0, the name as ever; 2, it must be used;
+ * else it can be. */
+static int title_action = 0;
+
+void
+SetFullCardTitleAction(int action)
+{
+  title_action = action;
+}
+
 static COLORREF
 draw_fullcard_dfcsym_tombstone_title(HDC hdc, const card_ptr_t* cp, const Rarities* r, PicHandleNames framenum,
 									 GpImageAttributes* alpha_xform)
@@ -1023,7 +1033,13 @@ draw_fullcard_dfcsym_tombstone_title(HDC hdc, const card_ptr_t* cp, const Rariti
 
   SetTextAlign(hdc, cfg->fullcard_title_center ? TA_CENTER : TA_LEFT);
 
-  draw_text_with_shadow_at_x(hdc, &rect_title, pos, &cfg->fullcard_title_txt, title_text_override_color, cp->name, len);
+  if (title_action == 0)
+	draw_text_with_shadow_at_x(hdc, &rect_title, pos, &cfg->fullcard_title_txt, title_text_override_color, cp->name, len);
+  else
+	draw_text_with_shadow_at_x(hdc, &rect_title, pos,
+							   title_action == 2 ? &cfg->smallcard_title_owned_must_activate_txt
+												 : &cfg->smallcard_title_owned_can_activate_txt,
+							   (COLORREF)(-1), cp->name, len);
 
   if (cfg->fullcard_title_center)
 	SetTextAlign(hdc, TA_LEFT);

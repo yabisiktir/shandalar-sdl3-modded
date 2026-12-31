@@ -13,8 +13,12 @@ extern "C" {
 
 /* The 32 characters a code is made of. */
 extern const char online_room_letters[];
-/* 1 when this build knows a relay to meet on. */
-int online_room_available(void);
+/* The relay the two meet on, as "wss://host": the one saved on this device,
+ * else the one this build came with, else "". */
+const char *online_room_relay(void);
+/* Saves an address typed or pasted, with or without "wss://". Empty goes back
+ * to the build's own. 0 if there is then none to use. */
+int online_room_set_relay(const char *text);
 /* A new code, at random: ONLINE_ROOM_CODE characters and a zero. */
 void online_room_new_code(char *code);
 /* The next match is played with a friend in that room. */

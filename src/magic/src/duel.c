@@ -229,8 +229,10 @@ void reset_duel_globals(void)
     global_cards_data[card].id = -1;
   }
 
+  g_paying_for_spell = 0;
   for (player = 0; player < 2; ++player)
   {
+    g_nonspell_mana[player] = 0;
     memset(&player_counters[player], 0, sizeof(player_counters[player]));
     for (card = 0; card <= 7; ++card)
     {

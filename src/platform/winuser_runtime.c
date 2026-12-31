@@ -83,7 +83,8 @@ static HWND hit_test_owned_popups(HWND parent, POINT point)
     HWND nested = hit_test_owned_popups(child, point);
     if (nested)
       return nested;
-    if ((GetWindowLongA(child, GWL_STYLE) & WS_POPUP) == WS_POPUP &&
+    if (((GetWindowLongA(child, GWL_STYLE) & WS_POPUP) == WS_POPUP ||
+         (GetWindowLongA(child, GWL_EXSTYLE) & WS_EX_SHANDALAR_UNCLIPPED)) &&
         IsWindowVisible(child)) {
       RECT rect;
       if (GetWindowRect(child, &rect) &&

@@ -250,6 +250,8 @@ jobs:
       - name: Build unsigned IPA
         id: build-ios
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+        env:
+          SHANDALAR_ONLINE_RELAY: ${{ secrets.SHANDALAR_ONLINE_RELAY }}
         run: |
           ./build-ios.sh --ipa
           unzip -tq build-ios/MagicDuel.ipa Payload/MagicDuel.app/MagicDuel
@@ -293,6 +295,7 @@ jobs:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           SHANDALAR_ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
           SHANDALAR_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          SHANDALAR_ONLINE_RELAY: ${{ secrets.SHANDALAR_ONLINE_RELAY }}
         run: |
           : "${KEYSTORE_BASE64:?Missing ANDROID_KEYSTORE_BASE64}"
           : "${SHANDALAR_ANDROID_KEYSTORE_PASS:?Missing ANDROID_KEYSTORE_PASS}"

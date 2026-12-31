@@ -7407,10 +7407,26 @@ int card_sulfuric_vapors(int player, int card, event_t event){
 	return global_enchantment(player, card, event);
 }
 
-/* CARD_ID_THRAN_TURBINE	3926
-Thran Turbine	|1
-Artifact
-At the beginning of your upkeep, you may add |C|C. You can't spend this mana to cast spells. */
+int card_thran_turbine(int player, int card, event_t event){
+	/* CARD_ID_THRAN_TURBINE	3926
+	Thran Turbine	|1
+	Artifact
+	At the beginning of your upkeep, you may add |C|C. You can't spend this mana to cast spells. */
+
+	upkeep_trigger_ability(player, card, event, player);
+
+	if( event == EVENT_UPKEEP_TRIGGER_ABILITY ){
+		// Unused mana is only a problem under mana burn, so the AI declines it then.
+		int choice = do_dialog(player, player, card, -1, -1,
+							   " Add 2 colorless mana\n Add 1 colorless mana\n Decline",
+							   get_setting(SETTING_MANA_BURN) ? 2 : 0);
+		if( choice != 2 ){
+			produce_nonspell_mana(player, choice == 0 ? 2 : 1);
+		}
+	}
+
+	return 0;
+}
 
 int card_tolarian_winds(int player, int card, event_t event){
 	/* CARD_ID_TOLARIAN_WINDS	3929

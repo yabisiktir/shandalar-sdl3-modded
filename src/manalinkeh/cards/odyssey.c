@@ -124,10 +124,10 @@ int can_pay_flashback(int player, int iid, event_t event, int colorless, int bla
 	if( cless < 0 ){
 		cless = 0;
 	}
-	if( has_mana_multi(player, cless, black, blue, green, red, white) ){
-		return 1;
-	}
-	return 0;
+	int previous = set_paying_for_spell(1);
+	int result = has_mana_multi(player, cless, black, blue, green, red, white) ? 1 : 0;
+	set_paying_for_spell(previous);
+	return result;
 }
 
 int pay_flashback(int player, int iid, event_t event, int colorless, int black, int blue, int green, int red, int white){

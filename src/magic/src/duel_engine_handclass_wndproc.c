@@ -5,6 +5,7 @@
 
 #include "cardartlib/src/palette.h"
 #include "magic/src/duel_engine.h"
+#include "magic/src/duel_touch.h"
 #include "magic/src/game_support.h"
 #include "magic/src/global_other.h"
 #include "magic/src/global_state.h"
@@ -235,6 +236,11 @@ void resize_duel_hand_window(HWND hwnd)
   int bottom_margin;
   int card_step;
 
+  if (duel_touch_is_hand(hwnd))
+  {
+    duel_touch_hand_layout(hwnd);
+    return;
+  }
   max_visible_cards = 8;
   if (g_duel_manalink_rules && manalinkeh_option_hand_size() > 0)
     max_visible_cards = manalinkeh_option_hand_size(); /* "HandSize" */
@@ -327,6 +333,7 @@ void resize_duel_hand_window(HWND hwnd)
     SetWindowPos(hwnd, (HWND)0, 0, 0, window_width, window_height,
                  SWP_NOMOVE | SWP_NOZORDER);
 #ifdef SHANDALAR_MOBILE
+    if (!duel_touch_active())
     {
       /* On the screen, and beside the lands, which line the board's right
        * edge: with big cards the hand would cover them. */
@@ -365,6 +372,7 @@ void resize_duel_hand_window(HWND hwnd)
     SetWindowPos(hwnd, (HWND)0, 0, 0, window_width, window_height,
                  SWP_NOMOVE | SWP_NOZORDER);
   }
+  duel_touch_place_other_hand(hwnd);
 }
 
 // FUNCTION: MAGIC 0x004bbc18
@@ -771,7 +779,14 @@ LRESULT CALLBACK wndproc_MAGICGAME_HandClass(HWND hwnd, UINT msg, WPARAM wparam,
   case WM_ERASEBKGND:
     return 1;
 
+  case WM_TIMER:
+    if (wparam == DUEL_TOUCH_TIMER)
+      duel_touch_hand_timer(hwnd);
+    return 0;
+
   case WM_LBUTTONDOWN:
+    if (duel_touch_is_hand(hwnd)) /* it stays along the bottom */
+      return 0;
     GetWindowRect(hwnd, &before_move_rect);
     SendMessageA(hwnd, WM_SYSCOMMAND, SC_MOVE | HTCAPTION, 0);
     GetWindowRect(hwnd, &after_move_rect);
@@ -827,6 +842,11 @@ LRESULT CALLBACK wndproc_MAGICGAME_HandClass(HWND hwnd, UINT msg, WPARAM wparam,
     return 0;
 
   case WM_PAINT:
+    if (duel_touch_is_hand(hwnd))
+    {
+      duel_touch_hand_paint(hwnd);
+      return 0;
+    }
     art_width = GetWindowLongA(hwnd, g_hand_art_width_long_offset);
     art_title_height = GetWindowLongA(hwnd, g_hand_art_title_height_long_offset);
     art_side_width = GetWindowLongA(hwnd, g_hand_art_side_width_long_offset);

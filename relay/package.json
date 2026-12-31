@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "dev": "wrangler dev --ip 127.0.0.1 --port 8787",
-    "test": "node --test test/"
+    "test": "node --test test/",
+    "deploy": "wrangler deploy --name \"${RELAY_NAME:?set RELAY_NAME to a name nobody can guess}\""
   },
   "devDependencies": {
     "wrangler": "^4.177.0"

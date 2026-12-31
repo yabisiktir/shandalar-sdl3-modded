@@ -10,6 +10,9 @@ extern "C" {
 #endif
 
     void DrawSmallCardTitle(HDC dc, RECT *rect, char* name, int colorMode, int transparentBackground);
+    /* Colours the name on full cards drawn until the next call, as a small
+     * card's name says it can or must be used. */
+    void SetFullCardTitleAction(int action);
     void DrawSmallCardWithTitle(HDC dc, RECT *rect, const card_ptr_t *card, int version, const char *name, int colorMode, int controlledByOwner);
     void DrawSmallCard(HDC dc,RECT *rect, card_ptr_t *card, uint version, int reloadIfWrongSize);
     uint CalcDrawManaText(HDC dc,RECT *rect,char* text);

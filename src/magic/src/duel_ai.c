@@ -151,6 +151,8 @@ typedef struct
   extra_abilities_t battlefield_flags;
   int lich_active_copy[2];
   int player_special_effect_flags_copy[2];
+  int nonspell_mana[2];
+  int paying_for_spell;
 } AiSearchBackup;
 
 // GLOBAL: SHANDALAR 0x0074f1f0
@@ -303,6 +305,7 @@ static int combat_sim_saved_special_mana_pool[2][8];
 // GLOBAL: MAGIC 0x006a4eb0
 // GLOBAL: SHANDALAR 0x005b1198
 static int combat_sim_saved_raw_mana_available[2][8];
+static int combat_sim_saved_nonspell_mana[2];
 // GLOBAL: MAGIC 0x006a4e20
 // GLOBAL: SHANDALAR 0x005b1108
 static int combat_sim_saved_basiclandtypes_controlled[2][8];
@@ -1557,6 +1560,8 @@ void duel_engine_capture_ai_snapshot(void *destination)
   memcpy(backup->exile, global_exile, sizeof(backup->exile));
   memcpy(backup->special_mana, g_special_mana_pool, sizeof(backup->special_mana));
   memcpy(backup->raw_mana, g_raw_mana_available, sizeof(backup->raw_mana));
+  memcpy(backup->nonspell_mana, g_nonspell_mana, sizeof(backup->nonspell_mana));
+  backup->paying_for_spell = g_paying_for_spell;
   memcpy(backup->basic_lands, g_basiclandtypes_controlled, sizeof(backup->basic_lands));
   memcpy(backup->raw_mana_hex, g_raw_mana_available_hex, sizeof(backup->raw_mana_hex));
   memcpy(backup->life_totals, g_life, sizeof(backup->life_totals));
@@ -1635,6 +1640,8 @@ void duel_engine_restore_ai_snapshot(const void *source)
   memcpy(global_exile, backup->exile, sizeof(backup->exile));
   memcpy(g_special_mana_pool, backup->special_mana, sizeof(backup->special_mana));
   memcpy(g_raw_mana_available, backup->raw_mana, sizeof(backup->raw_mana));
+  memcpy(g_nonspell_mana, backup->nonspell_mana, sizeof(backup->nonspell_mana));
+  g_paying_for_spell = backup->paying_for_spell;
   memcpy(g_basiclandtypes_controlled, backup->basic_lands, sizeof(backup->basic_lands));
   memcpy(g_raw_mana_available_hex, backup->raw_mana_hex, sizeof(backup->raw_mana_hex));
   memcpy(g_life, backup->life_totals, sizeof(backup->life_totals));
@@ -3076,6 +3083,7 @@ void save_combat_simulation_state(void)
   memcpy(combat_sim_saved_exile, global_exile, sizeof(combat_sim_saved_exile));
   memcpy(combat_sim_saved_special_mana_pool, g_special_mana_pool, sizeof(combat_sim_saved_special_mana_pool));
   memcpy(combat_sim_saved_raw_mana_available, g_raw_mana_available, sizeof(combat_sim_saved_raw_mana_available));
+  memcpy(combat_sim_saved_nonspell_mana, g_nonspell_mana, sizeof(combat_sim_saved_nonspell_mana));
   memcpy(combat_sim_saved_basiclandtypes_controlled, g_basiclandtypes_controlled, sizeof(combat_sim_saved_basiclandtypes_controlled));
   memcpy(combat_sim_saved_raw_mana_available_hex, g_raw_mana_available_hex, sizeof(combat_sim_saved_raw_mana_available_hex));
   memcpy(combat_sim_saved_life, g_life, sizeof(combat_sim_saved_life));
@@ -3125,6 +3133,7 @@ void restore_combat_simulation_state(void)
   memcpy(global_exile, combat_sim_saved_exile, sizeof(combat_sim_saved_exile));
   memcpy(g_special_mana_pool, combat_sim_saved_special_mana_pool, sizeof(combat_sim_saved_special_mana_pool));
   memcpy(g_raw_mana_available, combat_sim_saved_raw_mana_available, sizeof(combat_sim_saved_raw_mana_available));
+  memcpy(g_nonspell_mana, combat_sim_saved_nonspell_mana, sizeof(combat_sim_saved_nonspell_mana));
   memcpy(g_basiclandtypes_controlled, combat_sim_saved_basiclandtypes_controlled, sizeof(combat_sim_saved_basiclandtypes_controlled));
   memcpy(g_raw_mana_available_hex, combat_sim_saved_raw_mana_available_hex, sizeof(combat_sim_saved_raw_mana_available_hex));
   memcpy(g_life, combat_sim_saved_life, sizeof(combat_sim_saved_life));

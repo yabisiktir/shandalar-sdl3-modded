@@ -4,6 +4,7 @@
 
 #include "cardartlib/src/palette.h"
 #include "magic/src/duel_engine.h"
+#include "magic/src/duel_touch.h"
 #include "magic/src/game_support.h"
 #include "magic/src/global_duel_ui_ids.h"
 #include "magic/src/global_other.h"
@@ -694,6 +695,7 @@ LRESULT CALLBACK wndproc_MAGICGAME_TerritoryClass(HWND hwnd, UINT msg, WPARAM wp
       BringWindowToTop(found_window);
       SendMessageA(hwnd, 0x400, 0, 0);
       ShowWindow(found_window, SW_SHOW);
+      duel_touch_arrange(hwnd);
     }
     return card_count;
 
@@ -729,6 +731,10 @@ LRESULT CALLBACK wndproc_MAGICGAME_TerritoryClass(HWND hwnd, UINT msg, WPARAM wp
           }
         }
       }
+    }
+    if (remove_found_40b != 0)
+    {
+      duel_touch_arrange(hwnd);
     }
     return remove_found_40b;
 

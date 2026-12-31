@@ -6,6 +6,7 @@
 #include "drawcardlib/Drawcardlib.h"
 #include "drawcardlib/src/pic.h"
 #include "magic/src/duel_engine.h"
+#include "magic/src/duel_touch.h"
 #include "magic/src/game_support.h"
 #include "magic/src/global_other.h"
 #include "magic/src/global_state.h"
@@ -313,8 +314,12 @@ LRESULT CALLBACK wndproc_MAGIC_TellUserClass(HWND hwnd, UINT msg, WPARAM wparam,
       button_text = g_telluser_short_text_3;
     }
     SetMapMode(draw_item->hDC, MM_ANISOTROPIC);
-    SetWindowExtEx(draw_item->hDC, draw_item->rcItem.right - draw_item->rcItem.left,
-                   0x18, (LPSIZE)0);
+    SetWindowExtEx(draw_item->hDC,
+                   duel_touch_active() /* a tall button: letters not stretched */
+                       ? (draw_item->rcItem.right - draw_item->rcItem.left) * 0x28 /
+                             max(1, draw_item->rcItem.bottom - draw_item->rcItem.top)
+                       : draw_item->rcItem.right - draw_item->rcItem.left,
+                   duel_touch_active() ? 0x28 : 0x18, (LPSIZE)0);
     SetViewportExtEx(draw_item->hDC, draw_item->rcItem.right - draw_item->rcItem.left,
                      draw_item->rcItem.bottom - draw_item->rcItem.top, (LPSIZE)0);
     SelectObject(draw_item->hDC, g_tell_user_button_font);

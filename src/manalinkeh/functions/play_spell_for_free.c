@@ -470,7 +470,17 @@ int put_into_play_deferred(int player, int card){
 	return put_into_play_impl(player, card, 1);
 }
 
+static int compute_and_check_casting_cost_steps(int player, int unused, int card);
+
 int compute_and_check_casting_cost(int player, int unused, int card)
+{
+  int previous = set_paying_for_spell(1);
+  int result = compute_and_check_casting_cost_steps(player, unused, card);
+  set_paying_for_spell(previous);
+  return result;
+}
+
+static int compute_and_check_casting_cost_steps(int player, int unused, int card)
 {
   // 200bb14
   // 0x402930.  Parameter unused is always the same as player when called from the exe.

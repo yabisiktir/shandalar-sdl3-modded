@@ -67,7 +67,18 @@ const Choice kSkill[] = {{"Apprentice", 0}, {"Magician", 1}, {"Sorcerer", 2}, {"
 
 #define CHOICES(list) list, (int)(sizeof(list) / sizeof(list[0]))
 
+const Choice kDuelScreen[] = {{"Classic", 0}, {"Touch", 1}};
+const Choice kTouchHand[] = {{"Half-tucked", 0}, {"Full cards", 1}, {"Art tiles", 2}};
+
 const Item kDisplay[] = {
+    {"DuelScreen", "Duel screen",
+     "Classic is the original board. Touch puts the phases across the top, the players in a "
+     "column and your hand along the bottom, for phones and tablets.",
+     kChoice, 0, CHOICES(kDuelScreen), 0, 0, 0, true, false, true},
+    {"TouchHand", "Hand on the Touch screen",
+     "Half-tucked cards show their top part and stand up under your finger. Art tiles are like "
+     "the cards in play.",
+     kChoice, 0, CHOICES(kTouchHand), 0, 0, 0, true, false, true},
     {"SmallCardSize", "Card size",
      "Cards in your hand and on the board. Bigger cards are easier to read; fewer fit side by "
      "side.",
@@ -277,6 +288,10 @@ bool shown(const Item &item)
 {
   if (item.wide_only && !shandalar_host_wide_duel_width())
     return false;
+  if (SDL_strcmp(item.key, "TouchHand") == 0 && int_of("DuelScreen") != 1)
+    return false;
+  if (SDL_strcmp(item.key, "HandSize") == 0 && int_of("DuelScreen") == 1)
+    return false; /* the Touch hand shows every card */
   return !g.adventure || item.adventure;
 }
 

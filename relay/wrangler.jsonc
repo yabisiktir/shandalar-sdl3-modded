@@ -1,7 +1,9 @@
 // The relay for online duels (docs/online-duels-scope.md). `npm run dev` runs
 // it on this machine; no Cloudflare account is needed for that.
 {
-  "name": "shandalar-relay",
+  // Deploy under a name of your own that nobody can guess (npm run deploy):
+  // the address is the only thing that keeps others from opening rooms.
+  "name": "duel-relay",
   "main": "src/relay.js",
   "compatibility_date": "2026-12-01",
   "durable_objects": {

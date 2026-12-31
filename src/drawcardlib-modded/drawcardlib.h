@@ -479,6 +479,9 @@ int DrawManaText(HDC hdc, const RECT* dest_rect, const char* str, int drawflag);
 int DrawSmallCard(HDC hdc, const RECT* card_rect, const card_ptr_t* cp, int version, int mode, int player, int card);
 int DrawSmallCardTitle(HDC hdc, const RECT* dest_rect, const char* card_title, int color, int controlled_by_owner, const card_ptr_t* cp, int player, int card);	// last three arguments valid only if controlled_by_owner & 0x8
 const Rarities* get_rarity(int csvid);
+/* Colours the name on full cards drawn until the next call, as a small card's
+ * name says it can or must be used. */
+void SetFullCardTitleAction(int action);
 ExpansionCategory expansion_category(int expansion);
 void initialize_for_shandalar(card_data_t* real_cards_data, card_ptr_t* real_cards_ptr);
 void draw_special_counters(HDC hdc, const RECT* rect, int player, int card);

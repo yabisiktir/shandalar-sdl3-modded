@@ -31,6 +31,8 @@ usage() {
   echo "  SHANDALAR_IOS_BUNDLE_ID  the app's identifier (default: dev.shandalar.magicduel.TEAM;"
   echo "                           a free team's must be unique across all Apple IDs)"
   echo "  SHANDALAR_IOS_DEVICE     which device to install on, if several are connected"
+  echo "  SHANDALAR_ONLINE_RELAY   the online duel relay the app starts with (relay/);"
+  echo "                           without one, players enter it in the app"
   echo "  SHANDALAR_REPORT_REPO, SHANDALAR_REPORT_CLIENT_ID  where problem reports go,"
   echo "                           as for build-android.sh: src/android/REPORTS.md"
 }
@@ -78,6 +80,8 @@ fi
 [[ -n $bundle_id ]] || bundle_id="dev.shandalar.magicduel${team:+.$(tr 'A-Z' 'a-z' <<<"$team")}"
 [[ $bundle_id =~ ^[A-Za-z0-9.-]+$ ]] || fail "SHANDALAR_IOS_BUNDLE_ID may hold letters, digits, dots and hyphens."
 
+[[ ${SHANDALAR_ONLINE_RELAY:-} =~ ^(((wss|https)://)?[A-Za-z0-9.-]+/?)?$ ]] \
+  || fail "SHANDALAR_ONLINE_RELAY must look like name.example.workers.dev."
 [[ ${SHANDALAR_REPORT_REPO:-} =~ ^([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)?$ ]] \
   || fail "SHANDALAR_REPORT_REPO must look like owner/name."
 [[ ${SHANDALAR_REPORT_CLIENT_ID:-} =~ ^[A-Za-z0-9._-]*$ ]] \
@@ -128,6 +132,8 @@ cmake -S "$repo_dir" -B "$build_dir" -G Xcode \
   -DSHANDALAR_REPORT_REPO="${SHANDALAR_REPORT_REPO:-}" \
   -DSHANDALAR_REPORT_CLIENT_ID="${SHANDALAR_REPORT_CLIENT_ID:-}" \
   -DSHANDALAR_REPORT_TEST_SERVER="${SHANDALAR_REPORT_TEST_SERVER:-}" \
+  -DSHANDALAR_ONLINE_SPIKE=ON \
+  ${SHANDALAR_ONLINE_RELAY:+-DSHANDALAR_ONLINE_RELAY="$SHANDALAR_ONLINE_RELAY"} \
   >/dev/null
 
 project=$(ls -d "$build_dir"/*.xcodeproj | head -1)

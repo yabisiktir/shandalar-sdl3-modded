@@ -14,6 +14,7 @@
 #include "deckdll/src/shared_resources.h"
 #include "drawcardlib/Drawcardlib.h"
 #include "duel_engine.h"
+#include "magic/src/duel_touch.h"
 #include "game_support.h"
 #include "magic/src/duel_runtime.h"
 #include "global_strings.h"
@@ -1428,6 +1429,29 @@ void set_duel_prompt_context(HWND prompt_hwnd, char *text, unsigned int button_f
     extra_width = extra_width + icon_width + gap;
   }
 
+  if (duel_touch_active())
+  {
+    /* The whole bottom of the column: the text, and under it big buttons. */
+    RECT area;
+    const int shown = ((button_flags & 1) != 0) + ((button_flags & 2) != 0);
+    duel_touch_prompt_rect(&area);
+    SetWindowTextA(prompt_hwnd, text != NULL ? text : "");
+    SetWindowPos(prompt_hwnd, (HWND)0, 0, 0, area.right - area.left, area.bottom - area.top, 6);
+    client_h = (area.bottom - area.top) * 46 / 100;
+    x = 6;
+    y = (area.bottom - area.top) - client_h - 6;
+    if (shown > 0)
+      icon_width = (area.right - area.left - 6 * (shown + 1)) / shown;
+    if ((button_flags & 2) != 0)
+    {
+      SetWindowPos(g_duel_main_window, (HWND)0, x, y, icon_width, client_h, 4);
+      x += icon_width + 6;
+    }
+    if ((button_flags & 1) != 0)
+      SetWindowPos(g_duel_client_window, (HWND)0, x, y, icon_width, client_h, 4);
+  }
+  else
+  {
   if (text != NULL && strlen(text) != 0)
   {
     dc2 = GetDC(prompt_hwnd);
@@ -1472,6 +1496,7 @@ void set_duel_prompt_context(HWND prompt_hwnd, char *text, unsigned int button_f
     y = (rect4.bottom - rect4.top) / 2 - (rect3.bottom - rect3.top) / 2;
     SetWindowPos(g_duel_client_window, (HWND)0, x, y, 0, 0, 5);
   }
+  }
 
   position_duel_prompt_context_window(prompt_hwnd);
   InvalidateRect(g_duel_client_window, (RECT *)0, 1);
@@ -1507,6 +1532,13 @@ void position_duel_prompt_context_window(HWND prompt_hwnd)
   RECT rect1; // ebp-0x20
   RECT rect2; // ebp-0x10
 
+  if (duel_touch_prompt_rect(&rect1))
+  {
+    ClientToScreen(g_duel_window_hwnd, (LPPOINT)&rect1);
+    SetWindowPos(prompt_hwnd, (HWND)0, rect1.left, rect1.top, 0, 0, 5);
+    return;
+  }
+
   if (IsWindowVisible((HWND)g_duel_phase_display_window_hwnd))
   {
     GetWindowRect((HWND)g_duel_phase_display_window_hwnd, &rect1);
@@ -1537,6 +1569,20 @@ void setup_duel_prompt_context_text_dc(HWND prompt_hwnd, HDC dc, int *rect_value
   if (wnd_font != (HGDIOBJ)0)
   {
     SelectObject(dc, wnd_font);
+  }
+
+  if (duel_touch_active())
+  {
+    /* Several lines above the buttons, in the column's width. */
+    const int line = (rect_values[3] - rect_values[1]) * 22 / 100;
+    rect_values[0] += 8;
+    rect_values[2] -= 8;
+    rect_values[1] += 4;
+    rect_values[3] = rect_values[3] * 50 / 100;
+    SetMapMode(dc, 8);
+    SetWindowExtEx(dc, 0x14, 0x14, (LPSIZE)0);
+    SetViewportExtEx(dc, line, line, (LPSIZE)0);
+    return;
   }
 
   GetTextMetricsA(dc, &tm);

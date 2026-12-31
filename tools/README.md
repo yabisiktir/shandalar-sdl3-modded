@@ -133,3 +133,33 @@ Cards.dat coded bitmap using the campaign's card checks without the adventure
 save ID limit or campaign configuration. The database hash must match the
 generated table. Matching uses full names, known aliases and front faces.
 A match does not verify rules behavior, and unrecognized names count as missing.
+
+## Preconstructed decks
+
+`precon_decks.py` lists the preconstructed decks released before 2015, checks
+each against the implemented cards in `Cards.dat`, and writes `.dck` files into
+the game's `PlayDeck` folder. Deck lists come from
+[magic-preconstructed-decks-data](https://github.com/taw/magic-preconstructed-decks-data),
+which is downloaded separately:
+
+```bash
+curl -fL --create-dirs -o out/precon-data/decks_v2.json https://raw.githubusercontent.com/taw/magic-preconstructed-decks-data/master/decks_v2.json
+```
+
+The game folder defaults to `~/Downloads/Manalink`; set `SHANDALAR_GAME_DIR` or
+pass `--game-dir` before the command.
+
+```bash
+python3 tools/precon_decks.py list --type "theme deck" --buildable
+python3 tools/precon_decks.py list elves
+python3 tools/precon_decks.py check "DD1 Elves"
+python3 tools/precon_decks.py build "TMP Deep Freeze"
+python3 tools/precon_decks.py build "DD1 Elves" --partial
+python3 tools/precon_decks.py build --all --set TMP
+python3 tools/precon_decks.py list --csv out/precon-data/precon_decks_pre2015.csv
+```
+
+`build` keeps any existing file that differs unless `--force` is given. The
+`.dck` format has no sideboard, planar deck or scheme deck, so those are left
+out, and a commander is an ordinary card in the deck. A card counting as
+implemented does not verify its rules behavior.

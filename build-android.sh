@@ -24,6 +24,7 @@ usage() {
   echo "  --push-data      also copy the game data to it; quicker than the full APK to"
   echo "                   update the program, but slower to copy"
   echo "  SHANDALAR_ASSET_DIR         game data folder (default: ../Manalink)"
+  echo "  SHANDALAR_ONLINE_RELAY       the online duel relay the app starts with (relay/)"
   echo "  SHANDALAR_EXTRA_ASSET_DIR   a Shandalar installation to take what is missing there"
   echo "                              from; Manalink's data is not enough for the adventure"
   echo "  SHANDALAR_ANDROID_ABIS      space-separated ABIs (default: arm64-v8a;"
@@ -109,7 +110,9 @@ for abi in $abis; do
     -DCMAKE_BUILD_TYPE=Release \
     -DSHANDALAR_BUILD_FACEMAKER=OFF \
     -DSHANDALAR_BUILD_SHANDALAR=ON \
-    -DSHANDALAR_BUILD_TESTS=OFF
+    -DSHANDALAR_BUILD_TESTS=OFF \
+    -DSHANDALAR_ONLINE_SPIKE=ON \
+    ${SHANDALAR_ONLINE_RELAY:+-DSHANDALAR_ONLINE_RELAY="$SHANDALAR_ONLINE_RELAY"}
   cmake --build "$native" --parallel --target shandalar magic-duel
   mkdir -p "$apk_dir/lib/$abi"
   symbols="$build_dir/symbols/$version/$abi"
@@ -176,6 +179,8 @@ sign() { # unsigned.apk signed.apk
 cp "$work/base.apk" "$work/unsigned.apk"
 (cd "$apk_dir" && zip -qr "$work/unsigned.apk" classes*.dex lib)
 # Where problem reports go (README.md), and the version that can read their addresses.
+[[ ${SHANDALAR_ONLINE_RELAY:-} =~ ^(((wss|https)://)?[A-Za-z0-9.-]+/?)?$ ]] \
+  || fail "SHANDALAR_ONLINE_RELAY must look like name.example.workers.dev."
 [[ ${SHANDALAR_REPORT_REPO:-} =~ ^([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)?$ ]] \
   || fail "SHANDALAR_REPORT_REPO must look like owner/name."
 [[ ${SHANDALAR_REPORT_CLIENT_ID:-} =~ ^[A-Za-z0-9._-]*$ ]] \

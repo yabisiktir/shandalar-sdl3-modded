@@ -63,8 +63,6 @@ HWND shell_online_page(void)
 static void shell_offer_online_play(HWND hwnd)
 {
   HWND decks = GetDlgItem(hwnd, SHELL_ONLINE_DECK);
-  if (!online_room_available())
-    return;
   shell_online_window = hwnd;
   LoadSoloDuelRegistryOptions();
   SetDlgItemTextA(hwnd, 0x721, "Play a friend online");

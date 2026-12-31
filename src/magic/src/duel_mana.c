@@ -1005,10 +1005,67 @@ int undeclare_mana_available(int player, color_t color, int amount)
   return g_special_mana_pool[player][color];
 }
 
+/*
+ * Mana that can't be spent to cast spells (Thran Turbine) is ordinary colorless
+ * mana in the pool, counted in g_nonspell_mana.  While a spell is being cast, or
+ * its cost checked, that much is taken out of the pool, so every availability
+ * check and payment path leaves it alone.  Outside of that, it is spent first.
+ */
+void limit_nonspell_mana(int player, int most)
+{
+  if (g_nonspell_mana[player] > most)
+  {
+    g_nonspell_mana[player] = most > 0 ? most : 0;
+  }
+}
+
+int set_paying_for_spell(int paying)
+{
+  int previous = g_paying_for_spell;
+  int player;
+
+  paying = paying != 0;
+  if (paying == previous)
+  {
+    return previous;
+  }
+
+  for (player = 0; player < 2; ++player)
+  {
+    if (paying)
+    {
+      /* The pool may have been emptied by something that knows nothing of this. */
+      limit_nonspell_mana(player, g_raw_mana_available[player][COLOR_COLORLESS]);
+      g_raw_mana_available[player][COLOR_COLORLESS] -= g_nonspell_mana[player];
+      g_raw_mana_available[player][COLOR_ANY] -= g_nonspell_mana[player];
+    }
+    else
+    {
+      g_raw_mana_available[player][COLOR_COLORLESS] += g_nonspell_mana[player];
+      g_raw_mana_available[player][COLOR_ANY] += g_nonspell_mana[player];
+    }
+  }
+  g_paying_for_spell = paying;
+  return previous;
+}
+
+void produce_nonspell_mana(int player, int amount)
+{
+  int previous = set_paying_for_spell(0);
+
+  produce_mana(player, COLOR_COLORLESS, amount);
+  g_nonspell_mana[player] += amount;
+  set_paying_for_spell(previous);
+}
+
 // FUNCTION: MAGIC 0x004eae35
 // FUNCTION: SHANDALAR 0x004415c5
 int produce_mana(int player, color_t color, int amount)
 {
+  if (color == COLOR_COLORLESS && !g_paying_for_spell)
+  {
+    limit_nonspell_mana(player, g_raw_mana_available[player][COLOR_COLORLESS]);
+  }
   g_raw_mana_available[player][color] += amount;
   g_raw_mana_available[player][7] += amount;
   return g_raw_mana_available[player][color];
@@ -1018,6 +1075,10 @@ int produce_mana(int player, color_t color, int amount)
 // FUNCTION: SHANDALAR 0x00441607
 int unproduce_mana(int player, int color, int amount)
 {
+  if (color == COLOR_COLORLESS && !g_paying_for_spell)
+  {
+    limit_nonspell_mana(player, g_nonspell_mana[player] - amount);
+  }
   g_raw_mana_available[player][color] -= amount;
   g_raw_mana_available[player][7] -= amount;
   return g_raw_mana_available[player][color];

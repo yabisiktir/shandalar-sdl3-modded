@@ -194,12 +194,12 @@ characters without 0/O or 1/I; a room takes one host and one guest. The token
 is made once on each device; coming back with it takes the seat over from the
 connection left behind.
 
-It is deployed on the owner's account. Its address is not written here or in
-the source, because whoever has it can open rooms: `npx wrangler deploy` prints
-it. To change the relay:
-`cd relay && npx wrangler login --scopes account:read user:read
-workers_scripts:write`, then `npx wrangler deploy`. A new `workers.dev`
-address took about four minutes to get its certificate.
+Deploy it under a name nobody can guess, since the address is all that keeps
+others from opening rooms: `cd relay && RELAY_NAME=<name> npm run deploy`,
+after `npx wrangler login --scopes account:read user:read
+workers_scripts:write`. The name is not written in the source; keep it in
+`relay/.relay-name`, which git ignores. A new `workers.dev` subdomain took
+about four minutes to get its certificate.
 
 - `cd relay && npm install`, then `npm test`, or `npm run dev` to run it on
   this machine. No Cloudflare account is needed for either.
@@ -286,13 +286,19 @@ Not covered:
 - Not tried: a real network change (Wi-Fi to mobile) and the two-minute offer.
 - A guest sitting at a prompt notices its own drop only after answering it.
 
-## Apps to share (2026-12-31)
+## The relay address in the apps (2026-12-31)
 
-`build-android.sh` and `build-ios.sh` do not pass the two online options, but
-keep what a build folder already has. Configure once with
-`-DSHANDALAR_ONLINE_SPIKE=ON -DSHANDALAR_ONLINE_RELAY=wss://...` (for
-`build-android/arm64-v8a` and for `build-ios`), then run the script. Both
-players need apps from the same code and the same game data.
+The Online screen asks for the relay's address if it has none, keeps it on the
+device, and has "Change relay". Saving an empty field goes back to the address
+the app was built with.
+
+`build-android.sh` and `build-ios.sh` turn online play on, and build in the
+address in `SHANDALAR_ONLINE_RELAY` if it is set (a build folder keeps what it
+was last given). The release workflow takes it from the repository secret of
+the same name. A secret keeps it out of the source and the logs, not out of the
+apps: anyone who has a published APK or IPA can read it from the file.
+
+Both players need apps from the same code and the same game data.
 
 ## Spike results (2026-12-31)
 

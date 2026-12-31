@@ -14,7 +14,8 @@ from printing_names import ALIASES, key
 TABLE = Path(__file__).resolve().parents[1] / "src/magic/src/carddata.c"
 
 
-def implemented(database, table=TABLE):
+def implemented_cards(database, table=TABLE):
+    """Yield (CSV ID, Cards.dat name) for every playable card."""
     source = table.read_text(encoding="utf-8")
     data = database.read_bytes()
     digest = re.search(r"Cards.dat SHA256: (\w+)", source)
@@ -29,7 +30,7 @@ def implemented(database, table=TABLE):
     if len(coded) != length or length > (count + 7) // 8:
         raise ValueError("Invalid Cards.dat coded bitmap")
 
-    result = set()
+    found = False
     for line in source.splitlines():
         if not line.startswith("  { "):
             continue
@@ -47,11 +48,14 @@ def implemented(database, table=TABLE):
         byte, bit = divmod(int(cid), 8)
         if handler == "card_dummy" and (byte >= length or not coded[byte] & (1 << bit)):
             continue
-        name = names[cid]
-        result.add(key(ALIASES.get(name, name)))
-    if not result:
+        found = True
+        yield int(cid), names[cid]
+    if not found:
         raise ValueError("No implemented cards found in carddata.c")
-    return result
+
+
+def implemented(database, table=TABLE):
+    return {key(ALIASES.get(name, name)) for _, name in implemented_cards(database, table)}
 
 
 def coverage(cards, known, printings=False, sets=()):

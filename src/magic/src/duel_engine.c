@@ -571,29 +571,35 @@ void dispatch_duel_engine_message(MSG *message)
       if (g_duel_modal_action_active != 0 &&
           IsWindowVisible(g_duel_prompt_context_hwnd) != 0 &&
           SendMessageA(g_duel_prompt_context_hwnd, 0x402, 0, 0) != 0 &&
-          message->message == WM_CHAR &&
-          (message->wParam == VK_SPACE || message->wParam == VK_RETURN || message->wParam == VK_ESCAPE))
+          ((message->message == WM_CHAR &&
+            (message->wParam == VK_RETURN || message->wParam == VK_ESCAPE)) ||
+           /* Space answers as Enter does, and like it on the key itself: its
+            * typed character stops coming whenever the system's text input is
+            * off. Acting on the key also keeps it from a prompt button that has
+            * the focus, which would answer a second time on release. */
+           (message->message == WM_KEYDOWN && message->wParam == VK_SPACE)))
       {
+        const WPARAM key = message->wParam == VK_SPACE ? VK_RETURN : message->wParam;
         prompt_flags = SendMessageA(g_duel_prompt_context_hwnd, 0x402, 0, 0);
         prompt_result = (WPARAM)-1000;
         if ((prompt_flags & 2) != 0 && (prompt_flags & 1) != 0)
         {
-          if (message->wParam == VK_RETURN)
+          if (key == VK_RETURN)
           {
             prompt_result = g_tell_user_default_button_state;
           }
-          else if (message->wParam == VK_ESCAPE)
+          else if (key == VK_ESCAPE)
           {
             prompt_result = g_tell_user_button_state;
           }
         }
         else
         {
-          if (message->wParam == VK_RETURN || message->wParam == VK_SPACE)
+          if (key == VK_RETURN)
           {
             prompt_result = 0;
           }
-          else if (message->wParam == VK_ESCAPE && (prompt_flags & 1) != 0)
+          else if (key == VK_ESCAPE && (prompt_flags & 1) != 0)
           {
             prompt_result = g_tell_user_button_state;
           }
@@ -604,15 +610,9 @@ void dispatch_duel_engine_message(MSG *message)
           SendMessageA(g_duel_prompt_context_hwnd, 0x401, prompt_result, 0);
         }
       }
-      /* A waiting prompt takes Space as its answer (above, on WM_CHAR). Keep the
-       * key from a prompt button that still has the focus from a click, or
-       * releasing it would answer a second time. */
-      else if (g_duel_modal_action_active != 0 &&
-               message->message == WM_KEYDOWN && message->wParam == VK_SPACE &&
-               IsWindowVisible(g_duel_prompt_context_hwnd) != 0 &&
-               SendMessageA(g_duel_prompt_context_hwnd, 0x402, 0, 0) != 0 &&
-               GetParent(message->hwnd) == g_duel_prompt_context_hwnd)
+      else if (message->message == WM_CHAR && message->wParam == VK_SPACE)
       {
+        /* the typed character of a Space already answered above */
       }
       else if (handle_duel_tooltip_message(message) == 0)
       {

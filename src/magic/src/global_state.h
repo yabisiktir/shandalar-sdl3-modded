@@ -477,6 +477,9 @@ GLOBAL_STATE_EXTERN int g_mana_pool_colorless_components[2];
 // GLOBAL: MAGIC 0x00743040
 // GLOBAL: SHANDALAR 0x007806a0
 GLOBAL_STATE_EXTERN int g_raw_mana_available[2][8];
+/* Colorless mana in the pool that can't be spent to cast spells. */
+GLOBAL_STATE_EXTERN int g_nonspell_mana[2];
+GLOBAL_STATE_EXTERN int g_paying_for_spell;
 
 // GLOBAL: MAGIC 0x00715fb0
 // GLOBAL: SHANDALAR 0x0074b8b8

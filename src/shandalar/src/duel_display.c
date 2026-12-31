@@ -15,6 +15,7 @@
 #include "magic/src/global_duel_ui_ids.h"
 #include "magic/src/global_state.h"
 #include "magic/src/duel_engine.h"
+#include "magic/src/duel_touch.h"
 #include "magic/src/shared_startup.h"
 #include "platform/winuser_imgui_bridge.h"
 #include "platform/user_settings.h"
@@ -170,7 +171,8 @@ void shandalar_host_remember_hands(void)
   for (i = 0; i < 2; ++i) {
     g_from_right[i] = -1;
     g_from_bottom[i] = -1;
-    if (!hands[i] || !IsWindow(hands[i]) || !GetWindowRect(hands[i], &rect))
+    if (duel_touch_active() ||
+        !hands[i] || !IsWindow(hands[i]) || !GetWindowRect(hands[i], &rect))
       continue;
     if (rect.left + rect.right > global_screen_width)
       g_from_right[i] = SDL_max(0, global_screen_width - rect.right);
@@ -197,6 +199,8 @@ void shandalar_host_restore_hands(void)
   int moved = 0;
   int small;
   int i;
+  if (duel_touch_active())
+    return;
   hand_windows(hands);
   for (i = 0; i < 2; ++i) {
     int width;

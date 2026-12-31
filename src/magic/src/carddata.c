@@ -2,7 +2,7 @@
  * Magic.exe SHA256: 0170f02b1c381a20a97ca0c12e99c8d338453ce4edbfc99148e726d565bee0de
  * Cards.dat SHA256: 437dc637a6fd47c096c1ad5af86484fefbc27e03b4a8d42bd4fb43f4bb8ef885
  * Corrections SHA256: 7d9d8379ceaef5b68240534f6cebd57e778f9acf67269e38f0d1cee8193f9bbd
- * Null handlers SHA256: 16bdede041488229150cd7847554610fe056750ce6263a29bf8de6172ea06633
+ * Null handlers SHA256: 2ae378e991a8a2bceb2693bc76cdcf45b62efc9b5503a08e96b2534cabe90bdf
  */
 #include "cards.h"
 #include "carddata_generated.h"
@@ -4431,6 +4431,7 @@ extern int manalinkeh_card_fathom_fleet_swordjack(int, int, event_t);
 extern int manalinkeh_card_fathom_mage(int, int, event_t);
 extern int manalinkeh_card_fathom_seer(int, int, event_t);
 extern int manalinkeh_card_fathom_trawl(int, int, event_t);
+extern int manalinkeh_card_fatigue(int, int, event_t);
 extern int manalinkeh_card_fault_riders(int, int, event_t);
 extern int manalinkeh_card_fauna_shaman(int, int, event_t);
 extern int manalinkeh_card_favor_of_the_mighty(int, int, event_t);
@@ -13460,6 +13461,7 @@ extern int manalinkeh_card_thran_lens(int, int, event_t);
 extern int manalinkeh_card_thran_quarry(int, int, event_t);
 extern int manalinkeh_card_thran_temporal_gateway(int, int, event_t);
 extern int manalinkeh_card_thran_tome(int, int, event_t);
+extern int manalinkeh_card_thran_turbine(int, int, event_t);
 extern int manalinkeh_card_thran_war_machine(int, int, event_t);
 extern int manalinkeh_card_thran_weaponry(int, int, event_t);
 extern int manalinkeh_card_thrash_threat(int, int, event_t);
@@ -27788,7 +27790,7 @@ card_data_t global_cards_data[SHANDALAR_CARD_DATA_COUNT] = {
   { 0, "Fate Forgotten", 14914, 16, -1, 32, { 1, 2, 0 }, 0, 0, 0, 0, manalinkeh_card_revoke_existence, 0x00000000u, 0x00000000u, 0, 7, 0, 0, 0 }, /* 12568: Fate Forgotten */
   { 0, "Fatespinner", 6663, 2, -1, 4, { 2, 1, 0 }, 1, 2, 0, 0, NULL, 0x00000000u, 0x00000000u, 0, 8, 0, 0, 0 }, /* 12569: Fatespinner */
   { 0, "Fathom Feeder", 15324, 2, -1, 0, { 2, 0, 0 }, 1, 1, 0, 0, manalinkeh_card_fathom_feeder, 0x00000000u, 0x00000001u, 0, 248, 0, 0, 0 }, /* 12570: Fathom Feeder */
-  { 0, "Fatigue", 4124, 8, -1, 4, { 1, 1, 0 }, 0, 0, 0, 0, NULL, 0x00000000u, 0x00000000u, 0, 8, 0, 0, 0 }, /* 12571: Fatigue */
+  { 0, "Fatigue", 4124, 8, -1, 4, { 1, 1, 0 }, 0, 0, 0, 0, manalinkeh_card_fatigue, 0x00000000u, 0x00000000u, 0, 8, 0, 0, 0 }, /* 12571: Fatigue */
   { 0, "Fault Riders", 4824, 2, -1, 16, { 1, 2, 0 }, 2, 2, 0, 0, manalinkeh_card_fault_riders, 0x00000000u, 0x00000009u, 0, 72, 0, 0, 0 }, /* 12572: Fault Riders */
   { 0, "Faultgrinder", 9134, 2, -1, 16, { 1, 6, 0 }, 4, 4, 0, 0, NULL, 0x00000080u, 0x00000000u, 0, 9, 0, 0, 0 }, /* 12573: Faultgrinder */
   { 0, "Favorable Destiny", 2472, 4, -1, 32, { 1, 1, 0 }, 0, 0, 0, 0, manalinkeh_card_favorable_destiny, 0x00000000u, 0x00000000u, 0, 1, 0, 0, 0 }, /* 12574: Favorable Destiny */
@@ -30297,7 +30299,7 @@ card_data_t global_cards_data[SHANDALAR_CARD_DATA_COUNT] = {
   { 0, "Thoughtleech", 2130, 4, -1, 8, { 2, 0, 0 }, 0, 0, 0, 0, manalinkeh_card_thoughtleech, 0x00000000u, 0x00000000u, 0, 1, 0, 0, 0 }, /* 15077: Thoughtleech */
   { 0, "Thousand-legged Kami", 7408, 2, -1, 8, { 2, 6, 0 }, 6, 6, 0, 0, manalinkeh_card_promised_kannushi, 0x00000000u, 0x00000000u, 0, 8, 0, 0, 0 }, /* 15078: Thousand-legged Kami */
   { 0, "Thran Forge", 3050, 64, -1, 0, { 0, 3, 0 }, 0, 0, 0, 0, manalinkeh_card_thran_forge, 0x00000000u, 0x00000001u, 0, 65, 0, 0, 0 }, /* 15079: Thran Forge */
-  { 0, "Thran Turbine", 3926, 64, -1, 0, { 0, 1, 0 }, 0, 0, 0, 0, NULL, 0x00000000u, 0x00000000u, 0, 8, 0, 0, 0 }, /* 15080: Thran Turbine */
+  { 0, "Thran Turbine", 3926, 64, -1, 0, { 0, 1, 0 }, 0, 0, 0, 0, manalinkeh_card_thran_turbine, 0x00000000u, 0x00000000u, 0, 8, 0, 0, 0 }, /* 15080: Thran Turbine */
   { 0, "Thrashing Mudspawn", 6295, 2, -1, 2, { 2, 3, 0 }, 4, 4, 1, 0, NULL, 0x00000000u, 0x00000000u, 0, 8, 0, 0, 0 }, /* 15081: Thrashing Mudspawn */
   { 0, "Threaten", 6296, 8, -1, 16, { 1, 2, 0 }, 0, 0, 0, 0, manalinkeh_card_threaten, 0x00000000u, 0x00000000u, 0, 1, 0, 0, 0 }, /* 15082: Threaten */
   { 0, "Thresher Beast", 4901, 2, -1, 8, { 2, 3, 0 }, 4, 4, 0, 0, manalinkeh_card_thresher_beast, 0x00000000u, 0x00000000u, 0, 8, 0, 0, 0 }, /* 15083: Thresher Beast */

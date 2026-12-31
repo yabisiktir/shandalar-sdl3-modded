@@ -1628,6 +1628,18 @@
       "source_iid": 13527,
       "handler": "manalinkeh_card_mangara_s_equity",
       "reason": "Mod deck audit: set-local implementation with per-card duel behavior tests."
+    },
+    "4124": {
+      "name": "Fatigue",
+      "source_iid": 12571,
+      "handler": "manalinkeh_card_fatigue",
+      "reason": "Urza block theme decks: implement this previously null-bound card."
+    },
+    "3926": {
+      "name": "Thran Turbine",
+      "source_iid": 15080,
+      "handler": "manalinkeh_card_thran_turbine",
+      "reason": "Urza block theme decks: implement this previously null-bound card."
     }
   }
 }

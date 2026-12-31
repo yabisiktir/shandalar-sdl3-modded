@@ -1847,3 +1847,5 @@ card_planar_chaos
 card_complicate
 card_tidal_control
 card_mangara_s_equity
+card_fatigue
+card_thran_turbine

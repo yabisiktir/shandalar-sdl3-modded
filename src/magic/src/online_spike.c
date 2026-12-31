@@ -133,8 +133,6 @@ static Uint64 s_again_at, s_asked_at;
 
 const char online_room_letters[] = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
-int online_room_available(void) { return SHANDALAR_ONLINE_RELAY[0] != '\0'; }
-
 void online_room_new_code(char *code)
 {
   uint8_t random[ONLINE_ROOM_CODE];
@@ -151,7 +149,7 @@ static void choose_room(int role, const char *code)
   char spec[sizeof(s_spec)];
   s_chosen = role;
   snprintf(s_code, sizeof(s_code), "%s", code);
-  snprintf(spec, sizeof(spec), "%s:%s/room/%s", role == 1 ? "host" : "join", SHANDALAR_ONLINE_RELAY, s_code);
+  snprintf(spec, sizeof(spec), "%s:%s/room/%s", role == 1 ? "host" : "join", online_room_relay(), s_code);
   online_link_set_spec(spec);
 }
 
@@ -221,6 +219,68 @@ static void write_word(const char *name, const char *word)
     SDL_WriteIO(file, word, strlen(word));
     SDL_CloseIO(file);
   }
+}
+
+/* "wss://host" from what was typed: the host alone will do. Plain "ws://" is
+ * for a relay on this machine, which the link itself insists on. */
+static int relay_address(const char *text, char *url, size_t size)
+{
+  static const char allowed[] = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-:";
+  const char *scheme = "wss";
+  size_t length, index;
+  text += strspn(text, " \t\r\n");
+  if (SDL_strncasecmp(text, "wss://", 6) == 0)
+    text += 6;
+  else if (SDL_strncasecmp(text, "https://", 8) == 0)
+    text += 8;
+  else if (SDL_strncasecmp(text, "ws://", 5) == 0)
+  {
+    scheme = "ws";
+    text += 5;
+  }
+  length = strspn(text, allowed);
+  if (length == 0 || length > 200 || text[length + strspn(text + length, "/ \t\r\n")] != '\0' ||
+      (memchr(text, '.', length) == NULL && SDL_strncasecmp(text, "localhost", 9) != 0))
+    return 0;
+  snprintf(url, size, "%s://%.*s", scheme, (int)length, text);
+  for (index = strlen(scheme) + 3; url[index] != '\0'; ++index)
+    url[index] = (char)SDL_tolower((unsigned char)url[index]);
+  return 1;
+}
+
+static char s_relay_url[256];
+static int s_relay_read; /* the saved one has been looked for */
+
+const char *online_room_relay(void)
+{
+  char path[1024], saved[256];
+  SDL_IOStream *file;
+  if (s_relay_read)
+    return s_relay_url;
+  s_relay_read = 1;
+  if (!relay_address(SHANDALAR_ONLINE_RELAY, s_relay_url, sizeof(s_relay_url)))
+    s_relay_url[0] = '\0';
+  if (online_file("relay.url", path, sizeof(path)) && (file = SDL_IOFromFile(path, "rb")) != NULL)
+  {
+    size_t length = SDL_ReadIO(file, saved, sizeof(saved) - 1);
+    SDL_CloseIO(file);
+    saved[length] = '\0';
+    relay_address(saved, s_relay_url, sizeof(s_relay_url)); /* leaves it if unusable */
+  }
+  return s_relay_url;
+}
+
+int online_room_set_relay(const char *text)
+{
+  char url[256];
+  if (text[strspn(text, " \t\r\n")] == '\0')
+    write_word("relay.url", NULL);
+  else if (relay_address(text, url, sizeof(url)))
+    write_word("relay.url", url);
+  else
+    return 0;
+  s_relay_read = 0;
+  return online_room_relay()[0] != '\0';
 }
 
 static void use_device_token(void)

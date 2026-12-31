@@ -34,6 +34,7 @@ set(SHANDALAR_MAGIC_DUEL_SOURCES
   "${CMAKE_CURRENT_LIST_DIR}/src/duel_mana.c"
   "${CMAKE_CURRENT_LIST_DIR}/src/duel_stack.c"
   "${CMAKE_CURRENT_LIST_DIR}/src/duel_targeting.c"
+  "${CMAKE_CURRENT_LIST_DIR}/src/duel_touch.c"
   "${CMAKE_CURRENT_LIST_DIR}/src/duel_ui_support.c"
   "${CMAKE_CURRENT_LIST_DIR}/src/network.c"
   "${CMAKE_CURRENT_LIST_DIR}/src/targets.c"

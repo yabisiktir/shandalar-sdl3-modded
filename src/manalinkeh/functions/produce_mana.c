@@ -2230,6 +2230,8 @@ void mana_burn(void)
 
 				mana_pool[p][clr] = nondraining;
 				amt_left += nondraining;
+				if (clr == COLOR_COLORLESS)
+				  limit_nonspell_mana(p, nondraining);
 			  }
 		}
 

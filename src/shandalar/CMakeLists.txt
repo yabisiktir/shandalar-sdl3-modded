@@ -102,8 +102,8 @@ if(SHANDALAR_ONLINE_SPIKE)
   elseif(ANDROID)
     target_sources(shandalar_duel_engine PRIVATE ../platform/online_ws_android.c)
   endif()
-  # Without an address the game has no Online screen. Kept out of the source:
-  # whoever has it can open rooms on that relay.
+  # The address the app starts with; without one, players enter it in the game.
+  # Kept out of the source: whoever has it can open rooms on that relay.
   set(SHANDALAR_ONLINE_RELAY "" CACHE STRING "wss:// address of the relay (relay/) for online duels")
   target_compile_definitions(shandalar_duel_engine PRIVATE SHANDALAR_ONLINE_SPIKE)
   # On the one file that uses it, so changing it does not rebuild the engine.

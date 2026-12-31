@@ -186,6 +186,9 @@ typedef struct tagMINMAXINFO {
 #define WS_GROUP 0x00020000L
 #define WS_CHILDWINDOW WS_CHILD
 #define WS_EX_TOPMOST 0x00000008L
+/* The port's own: a child that stands out of its parent, drawn and clicked
+ * there as a popup is. */
+#define WS_EX_SHANDALAR_UNCLIPPED 0x40000000L
 
 #define SW_HIDE 0
 #define SW_SHOWNORMAL 1

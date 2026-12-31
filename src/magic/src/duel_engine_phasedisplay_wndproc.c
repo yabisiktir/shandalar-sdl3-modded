@@ -5,6 +5,7 @@
 #include "cardartlib/src/palette.h"
 #include "drawcardlib/src/pic.h"
 #include "magic/src/duel_engine.h"
+#include "magic/src/duel_touch.h"
 #include "magic/src/game_support.h"
 #include "magic/src/global_other.h"
 #include "magic/src/global_state.h"
@@ -21,6 +22,7 @@
 
 #define PHASE_DISPLAY_PLAYER_COMMAND_OFFSET 10
 #define PHASE_DISPLAY_BITMAP_WIDTH 0x2f8
+#define PHASE_DISPLAY_CELLS 9 /* flat: eight phases and whose stops */
 
 #ifndef SHANDALAR
 extern HWND global_main_hwnd;
@@ -200,6 +202,52 @@ static int get_phase_display_command_index(int phase)
   return -1;
 }
 
+/* The flat bar's icons, and last "whose stops". */
+static void draw_flat_phase_bar(HDC dc, RECT *client, int lit_player, int lit_phase)
+{
+  static const int tops[8] = {2, 43, 84, 125, 166, 207, 248, 289};
+  const int player = duel_touch_phase_player();
+  const int cell = client->right / PHASE_DISPLAY_CELLS;
+  const int lit = lit_player == player ? get_phase_display_command_index(lit_phase) : -1;
+  BITMAP bitmap;
+  HBRUSH brush;
+  RECT rect;
+  int index;
+
+  brush = CreateSolidBrush(RGB(26, 28, 52));
+  FillRect(dc, client, brush);
+  DeleteObject(brush);
+  if (g_magicgame_phase_display_pic != (HANDLE)0)
+  {
+    GetObjectA(g_magicgame_phase_display_pic, sizeof(BITMAP), &bitmap);
+    for (index = 0; index < 8; ++index)
+    {
+      const int half = bitmap.bmWidth / g_phase_display_bitmap_divisor;
+      const int top = tops[index] + (player == 0 ? 430 : 0);
+      const int source_h = bitmap.bmHeight * 40 / PHASE_DISPLAY_BITMAP_WIDTH;
+      int icon_h = client->bottom - 6;
+      int icon_w = icon_h * half / (source_h > 0 ? source_h : 1);
+      if (icon_w > cell - 6)
+      {
+        icon_w = cell - 6;
+        icon_h = icon_w * source_h / half;
+      }
+      SetRect(&rect, index * cell + (cell - icon_w) / 2, (client->bottom - icon_h) / 2,
+              index * cell + (cell + icon_w) / 2, (client->bottom + icon_h) / 2);
+      DrawBitmapSubrectToRect(dc, &rect, g_magicgame_phase_display_pic,
+                              index == lit ? bitmap.bmWidth - half : 0,
+                              bitmap.bmHeight * top / PHASE_DISPLAY_BITMAP_WIDTH, half, source_h);
+    }
+  }
+  SetRect(&rect, 8 * cell + 4, 6, client->right - 4, client->bottom - 6);
+  brush = CreateSolidBrush(player == 0 ? RGB(46, 62, 130) : RGB(128, 40, 70));
+  FillRect(dc, &rect, brush);
+  DeleteObject(brush);
+  SetBkMode(dc, TRANSPARENT);
+  SetTextColor(dc, RGB(255, 255, 255));
+  DrawTextA(dc, player == 0 ? "Yours" : "Theirs", -1, &rect, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+}
+
 // FUNCTION: MAGIC 0x0053726a
 // FUNCTION: SHANDALAR 0x0055ba9b
 static void get_phase_display_phase_rect(RECT *rect, int player, int phase, int width, int height)
@@ -210,6 +258,18 @@ static void get_phase_display_phase_rect(RECT *rect, int player, int phase, int 
   if (player == -1 || phase == -1)
   {
     SetRect(rect, 0, 0, 0, 0);
+    return;
+  }
+
+  if (width > height) /* the Touch screen's bar: one player's, side by side */
+  {
+    const int index = get_phase_display_command_index(phase);
+    const int cell = width / PHASE_DISPLAY_CELLS;
+    if (index < 0 || player != duel_touch_phase_player() ||
+        (phase == 0x16 && player == 0) || (phase == 0x15 && player == 1))
+      SetRect(rect, 0, 0, 0, 0);
+    else
+      SetRect(rect, index * cell, 0, (index + 1) * cell, height);
     return;
   }
 
@@ -286,6 +346,17 @@ void get_phase_display_action_selection(int *player, int *phase)
   LeaveCriticalSection(&g_duel_render_lock);
 }
 
+/* A flat bar's cells are wider than their icons. */
+static void keep_marker_by_icon(RECT *phase_rect, const RECT *client)
+{
+  const int spare = (phase_rect->right - phase_rect->left) - (client->bottom - client->top);
+  if (client->right > client->bottom && spare > 0)
+  {
+    phase_rect->left += spare / 2;
+    phase_rect->right -= spare / 2;
+  }
+}
+
 // FUNCTION: MAGIC 0x005374b3
 // FUNCTION: SHANDALAR 0x0055bce4
 void draw_phase_display_status_markers(HDC dc, RECT *client_rect)
@@ -316,6 +387,7 @@ void draw_phase_display_status_markers(HDC dc, RECT *client_rect)
                                        client_rect->right, client_rect->bottom);
           if (IsRectEmpty(&phase_rect) == 0)
           {
+            keep_marker_by_icon(&phase_rect, client_rect);
             CopyRect(&ellipse_rect, &phase_rect);
             ellipse_rect.left = ellipse_rect.right -
                                 (phase_rect.right - phase_rect.left) / 3;
@@ -349,6 +421,7 @@ void draw_phase_display_status_markers(HDC dc, RECT *client_rect)
                                          client_rect->right, client_rect->bottom);
             if (IsRectEmpty(&phase_rect) == 0)
             {
+              keep_marker_by_icon(&phase_rect, client_rect);
               CopyRect(&ellipse_rect, &phase_rect);
               ellipse_rect.right = ellipse_rect.left +
                                    (phase_rect.right - phase_rect.left) / 3;
@@ -730,7 +803,13 @@ LRESULT CALLBACK wndproc_MAGICGAME_PhaseDisplayClass(HWND hwnd, UINT msg, WPARAM
     GetClientRect(hwnd, &click_client_rect);
     hit_test_phase_display(&click_point, &click_client_rect, &click_hit_player, &click_hit_phase);
     command_phase_index = get_phase_display_command_index(click_hit_phase);
-    if (command_phase_index != -1)
+    if (click_client_rect.right > click_client_rect.bottom &&
+        click_point.x >= 8 * (click_client_rect.right / PHASE_DISPLAY_CELLS))
+    {
+      duel_touch_show_other_stops();
+      InvalidateRect(hwnd, (RECT *)0, 0);
+    }
+    else if (command_phase_index != -1)
     {
       SendMessageA(hwnd, WM_COMMAND,
                    PHASE_DISPLAY_COMMAND_TOGGLE_BASE + command_phase_index +
@@ -757,6 +836,12 @@ LRESULT CALLBACK wndproc_MAGICGAME_PhaseDisplayClass(HWND hwnd, UINT msg, WPARAM
     paint_dc = g_shared_offscreen_dc;
     paint_saved_dc = SaveDC(g_shared_offscreen_dc);
     GetClientRect(hwnd, &paint_client_rect);
+    if (paint_client_rect.right > paint_client_rect.bottom)
+    {
+      draw_flat_phase_bar(paint_dc, &paint_client_rect, paint_hit_player, paint_hit_phase);
+    }
+    else
+    {
     if (g_magicgame_phase_display_pic != (HANDLE)0)
     {
       GetObjectA(g_magicgame_phase_display_pic, sizeof(BITMAP), &paint_bitmap);
@@ -791,6 +876,7 @@ LRESULT CALLBACK wndproc_MAGICGAME_PhaseDisplayClass(HWND hwnd, UINT msg, WPARAM
       SelectClipRgn(paint_dc, (HRGN)0);
       DeleteObject(paint_clip_region);
     }
+    }
 
     RestoreDC(g_shared_offscreen_dc, paint_saved_dc);
     draw_phase_display_status_markers(paint_dc, &paint_client_rect);
@@ -807,7 +893,7 @@ LRESULT CALLBACK wndproc_MAGICGAME_PhaseDisplayClass(HWND hwnd, UINT msg, WPARAM
       BitBlt(paint_dc, 0, 0, paint_client_rect.right, paint_client_rect.bottom,
              g_shared_offscreen_dc, 0, 0, SRCCOPY);
       get_phase_display_selected_half(&selected_half);
-      if (selected_half != -1)
+      if (selected_half != -1 && paint_client_rect.right <= paint_client_rect.bottom)
       {
         if (selected_half == 0)
           paint_client_rect.bottom -=

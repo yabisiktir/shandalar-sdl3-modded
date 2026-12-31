@@ -115,7 +115,8 @@ void strip_mnemonic_markers(char *text)
  * opened from a small dialog fills the screen. */
 bool push_popup_clip_rect(HWND window, ImDrawList *draw_list)
 {
-  if ((GetWindowLongA(window, GWL_STYLE) & WS_POPUP) != WS_POPUP)
+  if ((GetWindowLongA(window, GWL_STYLE) & WS_POPUP) != WS_POPUP &&
+      !(GetWindowLongA(window, GWL_EXSTYLE) & WS_EX_SHANDALAR_UNCLIPPED))
     return false;
   draw_list->PushClipRectFullScreen();
   return true;

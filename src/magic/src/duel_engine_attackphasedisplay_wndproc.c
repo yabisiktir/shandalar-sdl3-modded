@@ -6,6 +6,7 @@
 #include "cardartlib/src/palette.h"
 #include "drawcardlib/src/pic.h"
 #include "magic/src/duel_engine.h"
+#include "magic/src/duel_touch.h"
 #include "magic/src/game_support.h"
 #include "magic/src/global_other.h"
 #include "magic/src/global_state.h"
@@ -179,6 +180,43 @@ static void hit_test_attack_phase_display(POINT *point, RECT *client_rect, int *
   *phase = found_phase;
 }
 
+static void draw_flat_combat_bar(HDC dc, RECT *client, int player, int lit_phase)
+{
+  static const int phases[7] = {0x15, 0x16, 0x17, 0x18, 0x19, 0x1b, 0x1e};
+  static const int tops[7] = {2, 0x2b, 0x54, 0x7d, 0xa6, 0xcf, 0x121};
+  const int cell = client->right / 7;
+  BITMAP bitmap;
+  HBRUSH brush;
+  RECT rect;
+  int index;
+
+  brush = CreateSolidBrush(RGB(26, 28, 52));
+  FillRect(dc, client, brush);
+  DeleteObject(brush);
+  if (ATTACK_PHASE_DISPLAY_PIC == (HBITMAP)0)
+    return;
+  GetObjectA(ATTACK_PHASE_DISPLAY_PIC, sizeof(bitmap), &bitmap);
+  for (index = 0; index < 7; ++index)
+  {
+    const int lit = phases[index] == lit_phase || (lit_phase == 0x1a && phases[index] == 0x1b);
+    const int quarter = bitmap.bmWidth / 4;
+    const int left = (player == 1 ? 0 : bitmap.bmWidth / 2) + (lit ? quarter : 0);
+    const int source_h = bitmap.bmHeight * 0x28 / ATTACK_PHASE_DISPLAY_BITMAP_WIDTH;
+    int icon_h = client->bottom - 6;
+    int icon_w = icon_h * quarter / (source_h > 0 ? source_h : 1);
+    if (icon_w > cell - 6)
+    {
+      icon_w = cell - 6;
+      icon_h = icon_w * source_h / quarter;
+    }
+    SetRect(&rect, index * cell + (cell - icon_w) / 2, (client->bottom - icon_h) / 2,
+            index * cell + (cell + icon_w) / 2, (client->bottom + icon_h) / 2);
+    DrawBitmapSubrectToRect(dc, &rect, ATTACK_PHASE_DISPLAY_PIC, left,
+                            bitmap.bmHeight * tops[index] / ATTACK_PHASE_DISPLAY_BITMAP_WIDTH,
+                            quarter, source_h);
+  }
+}
+
 // FUNCTION: MAGIC 0x00538a11
 // FUNCTION: SHANDALAR 0x0055d235
 static void get_attack_phase_display_phase_rect(RECT *rect, int phase, int width, int height)
@@ -188,6 +226,20 @@ static void get_attack_phase_display_phase_rect(RECT *rect, int phase, int width
 
   if (phase == -1)
   {
+    SetRect(rect, 0, 0, 0, 0);
+    return;
+  }
+
+  if (width > height) /* the Touch screen's bar: side by side */
+  {
+    static const int order[7] = {0x15, 0x16, 0x17, 0x18, 0x19, 0x1b, 0x1e};
+    int index;
+    for (index = 0; index < 7; ++index)
+      if (order[index] == phase || (phase == 0x1a && order[index] == 0x1b))
+      {
+        SetRect(rect, index * (width / 7), 0, (index + 1) * (width / 7), height);
+        return;
+      }
     SetRect(rect, 0, 0, 0, 0);
     return;
   }
@@ -219,6 +271,17 @@ static void get_attack_phase_display_phase_rect(RECT *rect, int phase, int width
     SetRect(rect, 0, top, width, phase_height + top);
 }
 
+/* A flat bar's cells are wider than their icons. */
+static void keep_combat_marker_by_icon(RECT *phase_rect, const RECT *client)
+{
+  const int spare = (phase_rect->right - phase_rect->left) - (client->bottom - client->top);
+  if (client->right > client->bottom && spare > 0)
+  {
+    phase_rect->left += spare / 2;
+    phase_rect->right -= spare / 2;
+  }
+}
+
 // FUNCTION: MAGIC 0x00538bd2
 // FUNCTION: SHANDALAR 0x0055d3f6
 static void draw_attack_phase_display_status_markers(HDC dc, RECT *client_rect)
@@ -247,6 +310,7 @@ static void draw_attack_phase_display_status_markers(HDC dc, RECT *client_rect)
         get_attack_phase_display_phase_rect(&phase_rect, phase, client_rect->right, client_rect->bottom);
         if (IsRectEmpty(&phase_rect) == 0)
         {
+          keep_combat_marker_by_icon(&phase_rect, client_rect);
           CopyRect(&marker_rect, &phase_rect);
           marker_rect.left = marker_rect.right - (phase_rect.right - phase_rect.left) / 3;
           marker_rect.top = marker_rect.bottom -
@@ -272,6 +336,7 @@ static void draw_attack_phase_display_status_markers(HDC dc, RECT *client_rect)
         get_attack_phase_display_phase_rect(&phase_rect, phase, client_rect->right, client_rect->bottom);
         if (IsRectEmpty(&phase_rect) == 0)
         {
+          keep_combat_marker_by_icon(&phase_rect, client_rect);
           CopyRect(&marker_rect, &phase_rect);
           marker_rect.right = marker_rect.left + (phase_rect.right - phase_rect.left) / 3;
           marker_rect.top = marker_rect.bottom -
@@ -631,6 +696,7 @@ void layout_attack_phase_window(HWND hwnd)
   width = battlefield_rect.top - (adjusted_rect.bottom - adjusted_rect.top);
   if (width < 6)
     width = 5;
+  width = max(width, duel_touch_bar_height() + 2); /* below a bar across the top */
   hidden_count = (battlefield_rect.right - battlefield_rect.left) - scratch_padding3;
   if (adjusted_rect.right - adjusted_rect.left <= hidden_count)
     hidden_count = adjusted_rect.right - adjusted_rect.left;
@@ -953,6 +1019,12 @@ LRESULT CALLBACK wndproc_MAGICGAME_AttackPhaseDisplayClass(HWND hwnd, UINT msg, 
     paint_saved_dc = SaveDC(g_shared_offscreen_dc);
     GetClientRect(hwnd, &paint_client_rect);
     get_current_duel_selection(&paint_player, (int *)0);
+    if (paint_client_rect.right > paint_client_rect.bottom)
+    {
+      draw_flat_combat_bar(paint_dc, &paint_client_rect, paint_player, paint_selected_phase);
+    }
+    else
+    {
     if (ATTACK_PHASE_DISPLAY_PIC != (HBITMAP)0)
     {
       GetObjectA(ATTACK_PHASE_DISPLAY_PIC, sizeof(paint_bitmap), &paint_bitmap);
@@ -994,6 +1066,7 @@ LRESULT CALLBACK wndproc_MAGICGAME_AttackPhaseDisplayClass(HWND hwnd, UINT msg, 
       }
       SelectClipRgn(paint_dc, (HRGN)0);
       DeleteObject(paint_clip_region);
+    }
     }
 
     RestoreDC(g_shared_offscreen_dc, paint_saved_dc);

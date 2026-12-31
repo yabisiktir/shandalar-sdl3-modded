@@ -8552,6 +8552,101 @@ TEST(MulliganPresentation, StatusUsesExplicitArgumentsAndBoundsTheMessage) {
   EXPECT_EQ(std::string(bounded.guard, sizeof(bounded.guard)), "XXXXXXXX");
 }
 
+extern "C" void produce_nonspell_mana(int player, int amount);
+extern "C" int g_nonspell_mana[2];
+static void empty_mana_pools() { for(int p:{0,1})for(int color=0;color<6;++color)duel_test_set_mana(p,color,0); }
+
+TEST(SpellRestrictedMana, CannotPayForSpellsButPaysAbilities) {
+  for(int owner:{0,1}) {
+    SCOPED_TRACE(::testing::Message()<<"owner="<<owner);
+    Refs refs;load_fixture(refs,"empty_main",123);duel_test_set_turn(owner,0);empty_mana_pools();
+    auto engine=duel_test_add(owner,DUEL_ZONE_BATTLEFIELD,492,DUEL_STATE_UNTAPPED); // Dragon Engine, {2}: +1/+0.
+    auto stone=duel_test_add(owner,DUEL_ZONE_HAND,3009,0); // Mind Stone, {2}.
+    duel_test_prepare_fixture();
+    produce_nonspell_mana(owner,2);
+    EXPECT_FALSE(duel_test_cast(stone));
+    EXPECT_TRUE(duel_test_inspect(stone).in_hand);
+    EXPECT_EQ(duel_test_mana(owner,0),2);EXPECT_EQ(g_nonspell_mana[owner],2);
+    ASSERT_TRUE(duel_test_can_activate(engine));
+    ASSERT_TRUE(duel_test_activate(engine));duel_test_resolve();duel_test_refresh();
+    EXPECT_EQ(duel_test_inspect(engine).power,2);
+    EXPECT_EQ(duel_test_mana(owner,0),0);EXPECT_EQ(g_nonspell_mana[owner],0);
+    EXPECT_EQ(duel_test_finish_choice_plan(),0);
+  }
+}
+TEST(SpellRestrictedMana, OtherManaStillPaysForSpellsAndTheRestStaysRestricted) {
+  for(int owner:{0,1}) {
+    SCOPED_TRACE(::testing::Message()<<"owner="<<owner);
+    Refs refs;load_fixture(refs,"empty_main",123);duel_test_set_turn(owner,0);empty_mana_pools();
+    auto stone=duel_test_add(owner,DUEL_ZONE_HAND,3009,0);
+    auto second=duel_test_add(owner,DUEL_ZONE_HAND,3009,0);
+    duel_test_prepare_fixture();
+    duel_test_set_mana(owner,0,2);produce_nonspell_mana(owner,2);
+    ASSERT_TRUE(duel_test_cast(stone));duel_test_resolve();
+    EXPECT_TRUE(duel_test_inspect(stone).in_play);
+    EXPECT_EQ(duel_test_mana(owner,0),2);EXPECT_EQ(g_nonspell_mana[owner],2);
+    EXPECT_FALSE(duel_test_cast(second));
+    EXPECT_EQ(duel_test_mana(owner,0),2);EXPECT_EQ(g_nonspell_mana[owner],2);
+    duel_test_ai_roundtrip();EXPECT_EQ(g_nonspell_mana[owner],2);
+  }
+}
+TEST(Fatigue, EachCopySkipsItsOwnDrawStep) {
+  for(int owner:{0,1}) {
+    SCOPED_TRACE(::testing::Message()<<"owner="<<owner);
+    const int victim=1-owner;
+    Refs refs;load_fixture(refs,"empty_main",123);duel_test_set_turn(owner,0);empty_mana_pools();
+    auto first=duel_test_add(owner,DUEL_ZONE_HAND,4124,0);
+    auto second=duel_test_add(owner,DUEL_ZONE_HAND,4124,0);
+    for(int i=0;i<6;++i)for(int p:{0,1})duel_test_add(p,DUEL_ZONE_LIBRARY,0,0);
+    duel_test_prepare_fixture();
+    for(auto spell:{first,second}) {
+      duel_test_set_mana(owner,0,1);duel_test_set_mana(owner,2,1);
+      duel_test_decision(DUEL_CHOICE_TARGET,owner,victim,-1);
+      ASSERT_TRUE(duel_test_cast(spell));duel_test_resolve();
+    }
+    EXPECT_EQ(duel_test_finish_choice_plan(),0);
+    const int expected[3]={0,0,1};
+    for(int turn=0;turn<3;++turn) {
+      duel_test_advance_turn();
+      ASSERT_TRUE(duel_test_untap_step(victim));ASSERT_TRUE(duel_test_upkeep_step(victim));
+      const int before=duel_test_zone_count(victim,DUEL_ZONE_HAND);
+      ASSERT_TRUE(duel_test_draw_step(victim));
+      EXPECT_EQ(duel_test_zone_count(victim,DUEL_ZONE_HAND)-before,expected[turn])<<"draw step "<<turn;
+      duel_test_advance_turn();
+    }
+  }
+}
+TEST(ThranTurbine, TriggersInItsControllersUpkeep) {
+  for(int owner:{0,1}) {
+    SCOPED_TRACE(::testing::Message()<<"owner="<<owner);
+    Refs refs;load_fixture(refs,"empty_main",123);duel_test_set_turn(1-owner,0);empty_mana_pools();
+    duel_test_add(owner,DUEL_ZONE_BATTLEFIELD,3926,DUEL_STATE_UNTAPPED);
+    duel_test_prepare_fixture();
+    duel_test_advance_turn();
+    ASSERT_TRUE(duel_test_untap_step(owner));
+    duel_test_decision(DUEL_CHOICE_DIALOG,owner,0,-1);
+    ASSERT_TRUE(duel_test_upkeep_step(owner));
+    EXPECT_EQ(duel_test_finish_choice_plan(),0); // The offer was made and answered.
+    EXPECT_EQ(duel_test_mana(owner,0),0); // Unused mana drains with the step.
+  }
+}
+TEST(ThranTurbine, AddsUpToTwoManaThatSpellsCannotUse) {
+  for(int owner:{0,1})for(int choice:{0,1,2}) {
+    SCOPED_TRACE(::testing::Message()<<"owner="<<owner<<" choice="<<choice);
+    Refs refs;load_fixture(refs,"empty_main",123);duel_test_set_turn(owner,0);empty_mana_pools();
+    auto turbine=duel_test_add(owner,DUEL_ZONE_BATTLEFIELD,3926,DUEL_STATE_UNTAPPED);
+    auto stone=duel_test_add(owner,DUEL_ZONE_HAND,3009,0);
+    duel_test_prepare_fixture();
+    duel_test_decision(DUEL_CHOICE_DIALOG,owner,choice,-1);
+    manalinkeh_dispatch_event_to_single_card(turbine.player,turbine.card,0xa00,1-owner,-1); // EVENT_UPKEEP_TRIGGER_ABILITY.
+    EXPECT_EQ(duel_test_finish_choice_plan(),0);
+    EXPECT_EQ(duel_test_mana(owner,0),2-choice);
+    EXPECT_EQ(g_nonspell_mana[owner],2-choice);
+    EXPECT_FALSE(duel_test_cast(stone));
+    EXPECT_EQ(duel_test_mana(owner,0),2-choice);
+  }
+}
+
 TEST(PandorasBox, DoesNothingWhenNoLibraryHoldsANonartifactCreature) {
   for(int owner:{0,1})for(unsigned seed=1;seed<=8;++seed) {
     SCOPED_TRACE(::testing::Message()<<"owner="<<owner<<" seed="<<seed);

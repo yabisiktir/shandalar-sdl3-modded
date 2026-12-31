@@ -12,6 +12,7 @@
 #include "card_id.h"
 #include "magic/src/duel_engine.h"
 #include "magic/src/duel_runtime.h"
+#include "magic/src/duel_touch.h"
 #include "magic/src/game_support.h"
 #include "magic/src/global_duel_ui_ids.h"
 #include "magic/src/global_other.h"
@@ -989,6 +990,13 @@ void layout_duel_child_windows(HWND hwnd, int layout)
   manalinkeh_set_smallcard_size(rect.right);
   g_duel_selected_card_window = (g_showlist_smallcard_height * 0x21) / 0x118;
 
+  if (duel_touch_wanted())
+  {
+    duel_touch_layout(hwnd);
+  }
+  else
+  {
+  duel_touch_leave();
   if (layout == 1)
   {
     GetWindowTextA(g_duel_tooltip_window, tooltip_text1, 100);
@@ -1214,6 +1222,7 @@ void layout_duel_child_windows(HWND hwnd, int layout)
     ShowWindow(g_duel_player_chat_window_hwnd, SW_HIDE);
     MoveWindow(g_duel_player_chat_window_hwnd, right_chat_x, player_chat_y, center_column_width, lower_phasebar_height, 1);
   }
+  }
 
   resize_duel_hand_window(g_duel_full_card_window_hwnd);
   resize_duel_hand_window(g_duel_life_window_hwnd);
@@ -1271,6 +1280,7 @@ void refresh_duel_window(HWND hwnd)
     child_window = child_windows[child_index];
     SendMessageA(hwnd, 0x410, (WPARAM)child_window, 0);
   }
+  duel_touch_arrange(hwnd); /* the Touch screen's own places */
   SendMessageA(hwnd, 0x412, 0, 0);
 }
 

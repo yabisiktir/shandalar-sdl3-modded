@@ -1354,7 +1354,17 @@ set_characteristic_pt(int newval)
     }
 }
 
+static void event_activate_then_duplicate_into_stack_steps(int player, int card, int event, int new_attacking_card_controller, int new_attacking_card);
+
 void event_activate_then_duplicate_into_stack(int player, int card, int event, int new_attacking_card_controller, int new_attacking_card)
+{
+  // An ability's own cost may be paid with mana that can't be spent on spells.
+  int previous = set_paying_for_spell(0);
+  event_activate_then_duplicate_into_stack_steps(player, card, event, new_attacking_card_controller, new_attacking_card);
+  set_paying_for_spell(previous);
+}
+
+static void event_activate_then_duplicate_into_stack_steps(int player, int card, int event, int new_attacking_card_controller, int new_attacking_card)
 {
   /* Normally, when a card is activated, 12 steps happen in activate() (at 0x434040) and two more happen elsewhere:
    * 1) If it's the AI playing the activation, do some unclear proprocessing, including (among much else) sending EVENT_GET_SELECTED_CARD to player/card and

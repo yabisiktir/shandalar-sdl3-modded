@@ -985,7 +985,18 @@ int fx_activation_906(int player, int card, event_t event)
 }
 
 
+static int put_card_on_stack_steps(int player, int card, int second_call);
+
 int put_card_on_stack(int player, int card, int second_call)
+{
+	// The first call announces the spell and pays for it; the second doesn't.
+	int previous = set_paying_for_spell(!second_call);
+	int result = put_card_on_stack_steps(player, card, second_call);
+	set_paying_for_spell(previous);
+	return result;
+}
+
+static int put_card_on_stack_steps(int player, int card, int second_call)
 {
   card_instance_t *instance = get_card_instance(player, card);
   int iid = instance->internal_card_id;
@@ -1906,6 +1917,7 @@ static int charge_mana_impl(int player, color_t color, int amount)
   int old_affected_card = affected_card;
 
   int life_to_pay_for_krrik = 0;
+  const int old_nonspell_mana = g_nonspell_mana[player];
 
   if (color == COLOR_ANY)
     color = COLOR_COLORLESS;
@@ -2384,6 +2396,8 @@ static int charge_mana_impl(int player, color_t color, int amount)
       produce_mana(player, c, amtspaid[c]);
       amtspaid[c] = 0;
     }
+    // Refunded mana keeps what it could be spent on.
+    g_nonspell_mana[player] = old_nonspell_mana;
     total_paid = 0;
     x_value = 0;
   }

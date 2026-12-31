@@ -3768,6 +3768,10 @@ int create_legacy_activate_from_iid(int player, int iid, CardFunction func_ptr, 
                                     int t_card);
 int fx_activation_906(int player, int card, event_t event);
 int put_card_on_stack(int player, int card, int second_call);
+int set_paying_for_spell(int paying);	// Returns the previous setting; see duel_mana.c
+void produce_nonspell_mana(int player, int amount);
+void limit_nonspell_mana(int player, int most);
+extern int g_nonspell_mana[2];	// Colorless mana in the pool that can't be spent to cast spells
 int put_card_on_stack2(int player, int card);
 void allow_response_to_trigger(int player, int card);
 int limit_allowed_in_deck(int csvid);

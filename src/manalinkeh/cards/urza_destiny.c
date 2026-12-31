@@ -2689,10 +2689,40 @@ int card_encroach(int player, int card, event_t event){
 	return generic_spell(player, card, event, GS_CAN_TARGET, &td, "TARGET_PLAYER", 1, NULL);
 }
 
-/* CARD_ID_FATIGUE	4124
-Fatigue	|1|U
-Sorcery
-Target player skips their next draw step. */
+static int fatigue_legacy(int player, int card, event_t event){
+
+	card_instance_t* instance = get_card_instance(player, card);
+
+	// A draw step that something else already skipped doesn't use this up, so each copy skips its own.
+	if( event == EVENT_DRAW_PHASE && current_turn == instance->targets[0].player && event_result > 0 ){
+		event_result -= 99;
+		kill_card(player, card, KILL_EXILE);
+	}
+
+	return 0;
+}
+
+int card_fatigue(int player, int card, event_t event){
+	/* CARD_ID_FATIGUE	4124
+	Fatigue	|1|U
+	Sorcery
+	Target player skips their next draw step. */
+
+	target_definition_t td;
+	default_target_definition(player, card, &td, 0);
+	td.zone = TARGET_ZONE_PLAYERS;
+
+	if( event == EVENT_RESOLVE_SPELL ){
+		if( valid_target(&td) ){
+			int target = get_card_instance(player, card)->targets[0].player;
+			int legacy = create_legacy_effect(player, card, &fatigue_legacy);
+			get_card_instance(player, legacy)->targets[0].player = target;
+		}
+		kill_card(player, card, KILL_DESTROY);
+	}
+
+	return generic_spell(player, card, event, GS_CAN_TARGET, &td, "TARGET_PLAYER", 1, NULL);
+}
 
 int card_festering_wound(int player, int card, event_t event){
 	/* CARD_ID_FESTERING_WOUND	4126

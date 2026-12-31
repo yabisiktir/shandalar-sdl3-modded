@@ -5177,7 +5177,17 @@ int is_mixed_hybrid(card_ptr_t* cp)
 #define USE_HOPELESSLY_BROKEN 1
 
 #ifdef USE_HOPELESSLY_BROKEN
+static int has_mana_to_cast_iid_steps(int player, event_t event, int iid);
+
 int has_mana_to_cast_iid(int player, event_t event, int iid)
+{
+  int previous = set_paying_for_spell(1);
+  int result = has_mana_to_cast_iid_steps(player, event, iid);
+  set_paying_for_spell(previous);
+  return result;
+}
+
+static int has_mana_to_cast_iid_steps(int player, event_t event, int iid)
 {
   /****************************************************************************************************************
   * Any further special cases for specific cards are unacceptable in this function and will be reverted on sight. *
@@ -10214,7 +10224,16 @@ int card_madness_effect(int player, int card, event_t event){
 	return 0;
 }
 
+static int madness_steps(int player, int card, event_t event, int colorless, int black, int blue, int green, int red, int white);
+
 int madness(int player, int card, event_t event, int colorless, int black, int blue, int green, int red, int white){
+	int previous = set_paying_for_spell(1);
+	int result = madness_steps(player, card, event, colorless, black, blue, green, red, white);
+	set_paying_for_spell(previous);
+	return result;
+}
+
+static int madness_steps(int player, int card, event_t event, int colorless, int black, int blue, int green, int red, int white){
 	if( event == EVENT_CAN_PAY_MADNESS_COST ){
 		// A negative generic cost denotes X, not the card's printed generic price.
 		int cless = get_updated_casting_cost(player, card, -1, EVENT_CAN_CAST, MAX(colorless, 0));
@@ -12828,7 +12847,18 @@ int resolve_gfp_ability(int player, int card, event_t event, resolve_trigger_t t
 	return 0;
 }
 
+static int charge_mana_from_id_steps(int player, int card, event_t event, int csvid, int cost_mod);
+
 int charge_mana_from_id_with_cost_mod(int player/*to_charge*/, int card/*to_charge_for - optional; set to -1 to omit*/, event_t event, int csvid, int cost_mod)
+{
+  // Paying a card's cost is paying to cast it.
+  int previous = set_paying_for_spell(1);
+  int result = charge_mana_from_id_steps(player, card, event, csvid, cost_mod);
+  set_paying_for_spell(previous);
+  return result;
+}
+
+static int charge_mana_from_id_steps(int player, int card, event_t event, int csvid, int cost_mod)
 {
   /****************************************************************************************************************
   * Any further special cases for specific cards are unacceptable in this function and will be reverted on sight. *

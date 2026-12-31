@@ -104,9 +104,21 @@ int resolve_cast_card(int player, int card)
   return 0;
 }
 
+static int put_card_on_stack_steps(int player, int card, int mode);
+
+int put_card_on_stack(int player, int card, int mode)
+{
+  /* Mode 0 announces the spell and pays for it; later modes don't. */
+  int previous = set_paying_for_spell(mode == 0);
+  int result = put_card_on_stack_steps(player, card, mode);
+
+  set_paying_for_spell(previous);
+  return result;
+}
+
 // FUNCTION: MAGIC 0x0043edab
 // FUNCTION: SHANDALAR 0x0040a62b
-int put_card_on_stack(int player, int card, int mode)
+static int put_card_on_stack_steps(int player, int card, int mode)
 {
   int trace_counter;                          // ebp-0x348
   char prompt_text[300];                      // ebp-0x344
@@ -1675,6 +1687,13 @@ int copy_mana_pool_to_display(void)
            sizeof(g_duel_cached_raw_mana_player_0));
     memcpy(g_duel_cached_raw_mana_player_1, g_raw_mana_available[1],
            sizeof(g_duel_cached_raw_mana_player_1));
+    if (g_paying_for_spell)
+    {
+      g_duel_cached_raw_mana_player_0[COLOR_COLORLESS] += g_nonspell_mana[0];
+      g_duel_cached_raw_mana_player_0[COLOR_ANY] += g_nonspell_mana[0];
+      g_duel_cached_raw_mana_player_1[COLOR_COLORLESS] += g_nonspell_mana[1];
+      g_duel_cached_raw_mana_player_1[COLOR_ANY] += g_nonspell_mana[1];
+    }
     LeaveCriticalSection(&g_duel_render_lock);
     SendMessageA(g_duel_active_popup_window, 0x432, 0, 0);
     SendMessageA(g_duel_last_active_window, 0x432, 0, 0);

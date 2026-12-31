@@ -406,7 +406,31 @@ LRESULT CALLBACK wndproc_MAGICGAME_ManaSummaryClass(HWND hwnd, UINT msg, WPARAM 
       strcat(background_path, "\\WINBK_ManaPool.pic");
       g_mana_summary_background_bitmap = load_pic(background_path);
     }
-    if (g_mana_summary_background_bitmap != (HBITMAP)0)
+    if (g_mana_summary_background_bitmap != (HBITMAP)0 &&
+        client_rect.right > client_rect.bottom * 3)
+    {
+      /* Each row of the upright picture, its symbol end, side by side. */
+      BITMAP bitmap;
+      int row;
+      const int cell = client_rect.right / 6;
+      GetObjectA(g_mana_summary_background_bitmap, sizeof(bitmap), &bitmap);
+      for (row = 0; row < 6; row++)
+      {
+        const int source_h = bitmap.bmHeight * 145 / 1000;
+        const int source_y = bitmap.bmHeight * (50 + row * 165) / 1000;
+        const int size = min((int)client_rect.bottom, cell * 62 / 100);
+        RECT part;
+        /* The row's plain end behind, then its symbol, kept round. */
+        SetRect(&part, row * cell, 0, (row + 1) * cell, client_rect.bottom);
+        DrawBitmapSubrectToRect(dc, &part, g_mana_summary_background_bitmap,
+                                bitmap.bmWidth * 3 / 4, source_y, bitmap.bmWidth / 5, source_h);
+        SetRect(&part, row * cell, (client_rect.bottom - size) / 2, row * cell + size,
+                (client_rect.bottom + size) / 2);
+        DrawBitmapSubrectToRect(dc, &part, g_mana_summary_background_bitmap, 0, source_y,
+                                source_h * 5 / 4, source_h);
+      }
+    }
+    else if (g_mana_summary_background_bitmap != (HBITMAP)0)
     {
       DrawBitmapToRect(dc, &client_rect, g_mana_summary_background_bitmap);
     }
@@ -418,6 +442,8 @@ LRESULT CALLBACK wndproc_MAGICGAME_ManaSummaryClass(HWND hwnd, UINT msg, WPARAM 
     SetBkMode(dc, TRANSPARENT);
     SetTextAlign(dc, TA_CENTER);
     text_x_offset = (client_rect.right * 0x28) / 100;
+    if (client_rect.right > client_rect.bottom * 3)
+      text_x_offset = (client_rect.right / 6) * 80 / 100;
     SetMapMode(dc, MM_ANISOTROPIC);
     get_mana_pool_text_rect(&text_rect, hwnd, 1);
     SetWindowExtEx(dc, text_rect.right - text_rect.left, 0x28, (LPSIZE)0);
@@ -630,6 +656,23 @@ void get_mana_pool_text_rect(LPRECT rect, HWND hwnd, int mana_color)
 
   get_displayed_mana_pool(&mana_pool, (unsigned int)(hwnd != g_duel_active_popup_window));
   GetClientRect(hwnd, &client_rect);
+  if (client_rect.right > client_rect.bottom * 3) /* the Touch screen's row */
+  {
+    static const int cell_of[7] = {5, 0, 1, 2, 3, 4, 5};
+    const int cell = client_rect.right / 6;
+    if (mana_color < 0 || mana_color > 6 || (mana_color == 6 && mana_pool.artifact == 0))
+    {
+      SetRect(rect, 0, 0, 0, 0);
+      return;
+    }
+    SetRect(rect, cell_of[mana_color] * cell, 0, (cell_of[mana_color] + 1) * cell,
+            client_rect.bottom);
+    if (mana_pool.artifact != 0 && mana_color == 0)
+      rect->right -= cell / 2;
+    else if (mana_color == 6)
+      rect->left += cell * 2 / 3;
+    return;
+  }
   top_margin = (client_rect.bottom * 5) / 100;
   row_height = (client_rect.bottom * 0x91) / 1000;
   row_spacing = (client_rect.bottom * 0x14) / 1000;

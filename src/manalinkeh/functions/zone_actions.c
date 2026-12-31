@@ -566,8 +566,11 @@ int zone_actions(int player, int card, event_t event, int zone, int selected_ind
       int source = graveyard_source[player][selected];
       get_card_instance(player, fake)->targets[3].card = source;
       get_card_instance(player, fake)->targets[3].player = selected;
+      int casting = (mode & (GA_PLAYABLE_FROM_GRAVE | GA_ESCAPE)) != 0;
+      int previous = set_paying_for_spell(casting);
       int paid = sedris_choice[choice] ? unearth(player, EVENT_PAY_FLASHBACK_COSTS, MANACOST_XB(2, 1))
                                        : call_card_function(player, fake, EVENT_PAY_FLASHBACK_COSTS);
+      set_paying_for_spell(previous);
       if (!paid || spell_fizzled == 1)
       {
         obliterate_card(player, fake);

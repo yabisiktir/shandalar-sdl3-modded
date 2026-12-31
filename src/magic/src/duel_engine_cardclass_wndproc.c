@@ -8,6 +8,7 @@
 #include "deckdll/src/shared_resources.h"
 #include "drawcardlib/Drawcardlib.h"
 #include "magic/src/duel_engine.h"
+#include "magic/src/duel_touch.h"
 #include "magic/src/game_support.h"
 #include "magic/src/global_duel_ui_ids.h"
 #include "magic/src/global_other.h"
@@ -2829,6 +2830,36 @@ void destroy_MAGICGAME_CardClass(LPCSTR class_name)
   g_cardclass_alternate_card_submenu = (HMENU)0;
 }
 
+unsigned int draw_displayed_full_card(HDC dc, RECT *rect, card_ptr_t *raw_card, int player, int card,
+                                      int draw_mode, int expand_text_box);
+
+/* A card in your hand on the Touch screen: its whole face, as the enlarged
+ * card shows it, framed when playable or targeted. A creature half below the
+ * edge shows its power and toughness above it. */
+static void draw_touch_hand_face(RECT *rect, card_id_t card_id, int player, int card,
+                                 RECT shown)
+{
+  card_ptr_t *raw = global_raw_cards_storage + card_id;
+  const int expand = g_duel_interface_options.expand_text_box_on_big_card;
+
+  FillRect(g_shared_offscreen_dc, rect, GetStockObject(BLACK_BRUSH));
+  /* A playable card's name is yellow here as on the Classic screen. */
+  SetFullCardTitleAction((int8_t)get_displayed_card_title_flags(player, card));
+  if (draw_displayed_full_card(g_shared_offscreen_dc, rect, raw, player, card, 0, expand) == 0)
+    draw_displayed_full_card(g_shared_offscreen_dc, rect, raw, player, card, 2, expand);
+  SetFullCardTitleAction(0);
+  shown.bottom = min(rect->bottom, shown.bottom);
+  draw_card_highlight_frame(g_shared_offscreen_dc, &shown,
+                            get_displayed_card_display_flags(player, card) & 0x20000);
+  draw_target_canttarget(g_shared_offscreen_dc, &shown, is_displayed_card_targetted(player, card),
+                         is_displayed_card_untargetable(player, card));
+  if ((shown.bottom < rect->bottom || shown.right < rect->right) &&
+      (get_displayed_card_type(player, card) & TYPE_CREATURE) != 0)
+    draw_powertoughness_on_smallcard(g_shared_offscreen_dc, &shown,
+                                     get_displayed_card_power(player, card),
+                                     get_displayed_card_toughness(player, card));
+}
+
 // FUNCTION: MAGIC 0x004cdfcc
 // FUNCTION: SHANDALAR 0x005745bc
 LRESULT CALLBACK wndproc_MAGICGAME_CardClass(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam)
@@ -2854,6 +2885,7 @@ LRESULT CALLBACK wndproc_MAGICGAME_CardClass(HWND hwnd, UINT msg, WPARAM wparam,
   RECT paint_rect;
   DWORD paint_start_tick;
   card_id_t paint_card_id;
+  RECT face_shown;
   char pad_0098_to_00f3[0x5c];
   unsigned char command_saved_phase_flags;
   char pad_00f5_to_00f7[3];
@@ -2921,7 +2953,13 @@ LRESULT CALLBACK wndproc_MAGICGAME_CardClass(HWND hwnd, UINT msg, WPARAM wparam,
 
   if (msg == WM_MOUSEMOVE || msg == WM_NCMOUSEMOVE)
   {
+    if (duel_touch_active())
+    {
+      duel_touch_hover(hwnd);
+      SendMessageA(hwnd, WM_COMMAND, 0x6e, 0); /* the enlarged card is always there */
+    }
 #ifdef SHANDALAR_MOBILE
+    else
     /* A finger does not linger: show the card below it at once. */
     if (g_duel_interface_options.layout != 2)
     {
@@ -3818,6 +3856,12 @@ LRESULT CALLBACK wndproc_MAGICGAME_CardClass(HWND hwnd, UINT msg, WPARAM wparam,
                         g_duel_interface_options.show_id_tags_on_cards);
             BitBlt(paint_dc, 0, 0, paint_rect.right,
                    paint_rect.bottom,
+                   g_shared_offscreen_dc, 0, 0, SRCCOPY);
+          }
+          else if (duel_touch_card_face(hwnd, &face_shown))
+          {
+            draw_touch_hand_face(&paint_rect, paint_card_id, player, card, face_shown);
+            BitBlt(paint_dc, 0, 0, paint_rect.right, paint_rect.bottom,
                    g_shared_offscreen_dc, 0, 0, SRCCOPY);
           }
           else

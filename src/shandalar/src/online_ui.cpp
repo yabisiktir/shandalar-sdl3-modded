@@ -24,6 +24,9 @@ struct {
   std::string dropped; // a duel this device joined and never saw the end of
   Uint64 copied_until; // the Copy button says so until then
   Uint64 look_again;   // when to read `dropped` from the device again
+  bool editing_relay;
+  bool relay_refused;  // what was entered is not an address
+  char relay[256];     // the field
 } g;
 
 // ABCD-EFGH: easier to read out and to check.
@@ -40,6 +43,20 @@ void hold_input(bool hold)
     return;
   g.holds_input = hold;
   shandalar_win32_set_overlay_input(hold ? 1 : 0);
+}
+
+// The address without its "wss://", as it is shown and typed.
+std::string relay_name(void)
+{
+  const std::string url = online_room_relay();
+  return url.rfind("wss://", 0) == 0 ? url.substr(6) : url;
+}
+
+void edit_relay(void)
+{
+  SDL_strlcpy(g.relay, relay_name().c_str(), sizeof(g.relay));
+  g.relay_refused = false;
+  g.editing_relay = true;
 }
 
 void close_screen(void)
@@ -166,6 +183,51 @@ void join_tab(float left, float width)
   }
 }
 
+// Asked for once; the device keeps it. Near the top, above a phone's keyboard.
+void relay_editor(float left, float width)
+{
+  line(ui::font.label, ui::colour.muted, left, "Relay address");
+  ImGui::SetCursorPosX(left);
+  ui::push(ui::font.label);
+  ImGui::PushStyleVar(ImGuiStyleVar_FramePadding,
+                      ImVec2(14.0f, (ui::kHeight - ImGui::GetFontSize()) * 0.5f));
+  ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 10.0f);
+  ImGui::PushStyleColor(ImGuiCol_FrameBg, ui::colour.control);
+  ImGui::PushStyleColor(ImGuiCol_Text, ui::colour.text);
+  ImGui::SetNextItemWidth(width);
+  ImGui::InputTextWithHint("##relay", "name.example.workers.dev", g.relay, sizeof(g.relay));
+  ImGui::PopStyleColor(2);
+  ImGui::PopStyleVar(2);
+  ImGui::PopFont();
+
+  const bool saved = online_room_relay()[0] != '\0';
+  const float gap = 6.0f;
+  const float part = (width - gap * 2) / 3;
+  ImGui::SetCursorPosX(left);
+  if (ui::button("Paste##relay", part)) {
+    char *clipboard = SDL_GetClipboardText();
+    if (clipboard && *clipboard) {
+      SDL_strlcpy(g.relay, clipboard, sizeof(g.relay));
+      g.relay_refused = false;
+    }
+    SDL_free(clipboard);
+  }
+  ImGui::SameLine(0.0f, gap);
+  if (ui::button("Save##relay", part, ui::kMain)) {
+    g.relay_refused = !online_room_set_relay(g.relay);
+    g.editing_relay = g.relay_refused;
+  }
+  if (saved) {
+    ImGui::SameLine(0.0f, gap);
+    if (ui::button("Cancel##relay", part))
+      g.editing_relay = false;
+  }
+  ImGui::Dummy(ImVec2(0, 8));
+  line(ui::font.help, g.relay_refused ? ui::colour.warning : ui::colour.muted, left,
+       g.relay_refused ? "That is not a relay address."
+                       : "Both players use the same one. This device remembers it.");
+}
+
 void draw_screen(void)
 {
   const ui::Screen frame = ui::begin_screen("##online", "Play online", false);
@@ -180,15 +242,28 @@ void draw_screen(void)
                    ImVec2(frame.max.x - frame.min.x, frame.max.y - frame.min.y - ui::kHeader - 2.0f),
                    ImVec2(0, 12));
   const float left = (frame.max.x - frame.min.x - width) * 0.5f;
-  static const char *const tabs[] = {"Host", "Join"};
-  ImGui::SetCursorPosX(left);
-  ui::segmented("##online-tab", tabs, 2, &g.tab, width);
-  ImGui::Dummy(ImVec2(0, 8));
-  if (g.tab == 0) {
-    online_room_host(g.mine); // chosen by the time Host duel is pressed
-    host_tab(left, width);
+  // Without a relay there is nothing else to do here yet.
+  if (!g.editing_relay && !online_room_relay()[0])
+    edit_relay();
+  const bool editing = g.editing_relay;
+  if (editing) {
+    relay_editor(left, width);
   } else {
-    join_tab(left, width);
+    static const char *const tabs[] = {"Host", "Join"};
+    ImGui::SetCursorPosX(left);
+    ui::segmented("##online-tab", tabs, 2, &g.tab, width);
+    ImGui::Dummy(ImVec2(0, 8));
+    if (g.tab == 0) {
+      online_room_host(g.mine); // chosen by the time Host duel is pressed
+      host_tab(left, width);
+    } else {
+      join_tab(left, width);
+    }
+    ui::divider();
+    line(ui::font.help, ui::colour.muted, left, ("Relay: " + relay_name()).c_str());
+    ImGui::SetCursorPosX(left);
+    if (ui::button("Change relay", 220.0f, ui::kQuiet))
+      edit_relay();
   }
   ui::end_scroll();
   ui::end_screen();
@@ -255,6 +330,7 @@ void open_screen(int tab)
   g.typed.clear();
   g.dropped = online_room_dropped_code();
   g.tab = tab;
+  g.editing_relay = false;
   g.open = true;
   hold_input(true);
 }
@@ -329,8 +405,7 @@ bool draw(void)
     return true;
   }
   hold_input(false);
-  if (online_room_available())
-    draw_entry();
+  draw_entry();
   return false;
 }
 
