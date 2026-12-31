@@ -83,6 +83,19 @@ int main(void)
   EnableWindow(parent, FALSE);
   tap(button, VK_SPACE);
   CHECK(g_commands == 0);
+  /* The dialog's own buttons still press. */
+  {
+    HWND dialog = shandalar_win32_create_dialog(NULL, parent, "", 0, 0, 100, 100);
+    HWND inside = CreateWindowExA(0, "BUTTON", "OK", WS_CHILD | WS_VISIBLE, 0, 0, 20, 20,
+                                  dialog, (HMENU)5, NULL, NULL);
+    CHECK(dialog && inside);
+    ShowWindow(dialog, SW_SHOW);
+    SendMessageA(inside, WM_KEYDOWN, VK_SPACE, 0);
+    SendMessageA(inside, WM_KEYUP, VK_SPACE, 0);
+    CHECK(PeekMessageA(&message, NULL, WM_COMMAND, WM_COMMAND, PM_REMOVE) &&
+          message.hwnd == dialog && LOWORD(message.wParam) == 5);
+    CHECK(DestroyWindow(dialog));
+  }
   EnableWindow(parent, TRUE);
 
   duel = LoadAcceleratorsA(NULL, MAKEINTRESOURCEA(111));

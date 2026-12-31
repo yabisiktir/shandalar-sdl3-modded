@@ -188,10 +188,17 @@ static void click_button(HWND window)
   HWND ancestor;
   if (!IsWindowVisible(window))
     return;
-  /* The focus can stay on a button behind a modal dialog; it must not press. */
-  for (ancestor = window; ancestor; ancestor = GetParent(ancestor))
+  /* The focus can stay on a button behind a modal dialog; it must not press.
+   * A button in a dialog is judged up to that dialog only: the window the
+   * dialog is over is disabled the whole time the dialog is up. */
+  for (ancestor = window; ancestor; ancestor = GetParent(ancestor)) {
+    char name[16] = "";
     if (!IsWindowEnabled(ancestor))
       return;
+    GetClassNameA(ancestor, name, sizeof(name));
+    if (strcmp(name, "#32770") == 0)
+      break;
+  }
   if (type == BS_AUTOCHECKBOX)
     SendMessageA(window, BM_SETCHECK,
                  SendMessageA(window, BM_GETCHECK, 0, 0) == BST_CHECKED ? BST_UNCHECKED

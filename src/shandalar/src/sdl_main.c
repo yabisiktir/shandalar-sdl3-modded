@@ -27,6 +27,9 @@
 /* All the screen's pixels: without HIGH_PIXEL_DENSITY iOS draws at a third
  * of them and stretches that. */
 #define GAME_WINDOW_FLAGS (SDL_WINDOW_RESIZABLE | SDL_WINDOW_FULLSCREEN | SDL_WINDOW_HIGH_PIXEL_DENSITY)
+#elif defined(__APPLE__)
+/* A Retina screen's own pixels, not half of them doubled by macOS. */
+#define GAME_WINDOW_FLAGS (SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY)
 #else
 #define GAME_WINDOW_FLAGS SDL_WINDOW_RESIZABLE
 #endif

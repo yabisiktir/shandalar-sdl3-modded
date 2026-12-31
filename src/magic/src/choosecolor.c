@@ -447,6 +447,7 @@ INT_PTR WINAPI dlgproc_choose_color(HWND hwnd, UINT msg, WPARAM wparam, LPARAM l
       g_choose_color_selected_color = COLOR_BLACK;
       get_choose_color_selection_rect(&selection_rect, hwnd, g_choose_color_selected_color);
       InvalidateRect(hwnd, &selection_rect, 0);
+      SetFocus(GetDlgItem(hwnd, IDOK)); /* Space, like Enter, then confirms */
       if (HIWORD(wparam) == 5)
       {
         SendMessageA(hwnd, WM_COMMAND, 0x10000, (LPARAM)GetDlgItem(hwnd, IDOK));
@@ -459,6 +460,7 @@ INT_PTR WINAPI dlgproc_choose_color(HWND hwnd, UINT msg, WPARAM wparam, LPARAM l
       g_choose_color_selected_color = COLOR_BLUE;
       get_choose_color_selection_rect(&selection_rect, hwnd, g_choose_color_selected_color);
       InvalidateRect(hwnd, &selection_rect, 0);
+      SetFocus(GetDlgItem(hwnd, IDOK)); /* Space, like Enter, then confirms */
       if (HIWORD(wparam) == 5)
       {
         SendMessageA(hwnd, WM_COMMAND, 0x10000, (LPARAM)GetDlgItem(hwnd, IDOK));
@@ -471,6 +473,7 @@ INT_PTR WINAPI dlgproc_choose_color(HWND hwnd, UINT msg, WPARAM wparam, LPARAM l
       g_choose_color_selected_color = COLOR_GREEN;
       get_choose_color_selection_rect(&selection_rect, hwnd, g_choose_color_selected_color);
       InvalidateRect(hwnd, &selection_rect, 0);
+      SetFocus(GetDlgItem(hwnd, IDOK)); /* Space, like Enter, then confirms */
       if (HIWORD(wparam) == 5)
       {
         SendMessageA(hwnd, WM_COMMAND, 0x10000, (LPARAM)GetDlgItem(hwnd, IDOK));
@@ -483,6 +486,7 @@ INT_PTR WINAPI dlgproc_choose_color(HWND hwnd, UINT msg, WPARAM wparam, LPARAM l
       g_choose_color_selected_color = COLOR_RED;
       get_choose_color_selection_rect(&selection_rect, hwnd, g_choose_color_selected_color);
       InvalidateRect(hwnd, &selection_rect, 0);
+      SetFocus(GetDlgItem(hwnd, IDOK)); /* Space, like Enter, then confirms */
       if (HIWORD(wparam) == 5)
       {
         SendMessageA(hwnd, WM_COMMAND, 0x10000, (LPARAM)GetDlgItem(hwnd, IDOK));
@@ -495,6 +499,7 @@ INT_PTR WINAPI dlgproc_choose_color(HWND hwnd, UINT msg, WPARAM wparam, LPARAM l
       g_choose_color_selected_color = COLOR_WHITE;
       get_choose_color_selection_rect(&selection_rect, hwnd, g_choose_color_selected_color);
       InvalidateRect(hwnd, &selection_rect, 0);
+      SetFocus(GetDlgItem(hwnd, IDOK)); /* Space, like Enter, then confirms */
       if (HIWORD(wparam) == 5)
       {
         SendMessageA(hwnd, WM_COMMAND, 0x10000, (LPARAM)GetDlgItem(hwnd, IDOK));
@@ -507,6 +512,7 @@ INT_PTR WINAPI dlgproc_choose_color(HWND hwnd, UINT msg, WPARAM wparam, LPARAM l
       g_choose_color_selected_color = COLOR_COLORLESS;
       get_choose_color_selection_rect(&selection_rect, hwnd, g_choose_color_selected_color);
       InvalidateRect(hwnd, &selection_rect, 0);
+      SetFocus(GetDlgItem(hwnd, IDOK)); /* Space, like Enter, then confirms */
       if (HIWORD(wparam) == 5)
       {
         SendMessageA(hwnd, WM_COMMAND, 0x10000, (LPARAM)GetDlgItem(hwnd, IDOK));

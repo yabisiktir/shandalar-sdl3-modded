@@ -35,8 +35,8 @@ static int g_wide_duel_width; /* the display's full width, or 0: not wider */
 
 /* Screens with far more pixels than the game get its windows drawn at twice
  * its pixels: text and cards as sharp as the screen, not stretched from the
- * game's size. Phones and tablets; SHANDALAR_GDI_SCALE=1 or 2 chooses
- * anywhere. */
+ * game's size. Phones, tablets and Retina Macs; SHANDALAR_GDI_SCALE=1 or 2
+ * chooses anywhere. */
 static int wanted_scale(SDL_Window *window, int height)
 {
   const char *setting = SDL_getenv("SHANDALAR_GDI_SCALE");
@@ -47,6 +47,10 @@ static int wanted_scale(SDL_Window *window, int height)
   if (window && SDL_GetWindowSizeInPixels(window, &pixel_width, &pixel_height) && height > 0 &&
       SDL_min(pixel_width, pixel_height) >= height * 5 / 4)
     scale = 2;
+#elif defined(SDL_PLATFORM_MACOS)
+  if (window && SDL_GetWindowPixelDensity(window) >= 1.5f)
+    scale = 2;
+  (void)height;
 #else
   (void)window;
   (void)height;

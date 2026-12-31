@@ -10,6 +10,7 @@
 #include "magic/src/global_other.h"
 #include "magic/src/global_state.h"
 #include "magic/src/global_strings.h"
+#include "magic/src/duel_touch.h"
 
 #define ATTACK_MAX_GROUPS 100
 #define ATTACK_MAX_CARDS_PER_GROUP 50
@@ -1345,6 +1346,16 @@ LRESULT CALLBACK wndproc_MAGICGAME_AttackClass(HWND hwnd, UINT msg, WPARAM wpara
           minimize_height = minimize_width * 2;
         }
         minimize_top = (minimize_rect.bottom - minimize_rect.top) / 2 + minimize_height / 2 + 2;
+        if (duel_touch_tab_rect(1,
+                                g_attack_minimized_background_bitmap ? minimize_bitmap.bmWidth : 0,
+                                g_attack_minimized_background_bitmap ? minimize_bitmap.bmHeight : 0,
+                                &minimize_rect))
+        {
+          minimize_left = minimize_rect.left;
+          minimize_top = minimize_rect.top;
+          minimize_width = minimize_rect.right - minimize_rect.left;
+          minimize_height = minimize_rect.bottom - minimize_rect.top;
+        }
         MoveWindow(g_attack_ui_tooltip_window, minimize_left, minimize_top, minimize_width, minimize_height, 1);
         ShowWindow(g_attack_ui_tooltip_window, SW_SHOW);
         BringWindowToTop(g_attack_ui_tooltip_window);

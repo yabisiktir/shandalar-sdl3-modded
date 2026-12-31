@@ -10,6 +10,7 @@
 #include "magic/src/global_state.h"
 #include "magic/src/global_strings.h"
 #include "magic/src/shared_startup.h"
+#include "magic/src/duel_touch.h"
 
 typedef struct
 {
@@ -850,6 +851,16 @@ LRESULT CALLBACK wndproc_MAGICGAME_SpellChainClass(HWND hwnd, UINT msg, WPARAM w
         minimized_height = minimized_width * 2;
       }
       minimized_y = (face_rect.bottom - face_rect.top) / 2 - minimized_height / 2;
+      if (duel_touch_tab_rect(0,
+                              g_spell_minimized_background_bitmap ? minimized_bitmap.bmWidth : 0,
+                              g_spell_minimized_background_bitmap ? minimized_bitmap.bmHeight : 0,
+                              &face_rect))
+      {
+        minimized_x = face_rect.left;
+        minimized_y = face_rect.top;
+        minimized_width = face_rect.right - face_rect.left;
+        minimized_height = face_rect.bottom - face_rect.top;
+      }
       MoveWindow(g_spell_minimized_hwnd, minimized_x, minimized_y, minimized_width, minimized_height, TRUE);
       ShowWindow(g_spell_minimized_hwnd, SW_SHOW);
       BringWindowToTop(g_spell_minimized_hwnd);

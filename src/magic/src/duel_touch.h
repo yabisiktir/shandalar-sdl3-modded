@@ -51,6 +51,10 @@ void duel_touch_arrange(HWND territory);
 
 /* The height the phase bar takes at the top; 0 on the classic screen. */
 int duel_touch_bar_height(void);
+/* Where the tab of a minimised window goes, for a picture of that size: side 0
+ * for the spell chain, 1 for the attack. 0 on the classic screen, which stands
+ * it in the phase column. */
+int duel_touch_tab_rect(int side, int picture_width, int picture_height, RECT *rect);
 /* Where the prompt with Done goes; 0 on the classic screen. */
 int duel_touch_prompt_rect(RECT *rect);
 /* The player whose stops the phase bar shows, and its last cell, which shows

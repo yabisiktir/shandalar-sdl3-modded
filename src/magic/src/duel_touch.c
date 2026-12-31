@@ -446,6 +446,26 @@ int duel_touch_bar_height(void)
   return s.bar;
 }
 
+int duel_touch_tab_rect(int side, int picture_width, int picture_height, RECT *rect)
+{
+  touch_sizes_t s;
+  POINT at;
+  int width, height, divider;
+  if (!g_active)
+    return 0;
+  touch_sizes(&s);
+  width = s.height * 72 / 768;
+  height = picture_width > 0 ? min(width * 3, width * picture_height / picture_width) : width * 2;
+  /* On the line between the two sides: creatures stand left of it and
+   * planeswalkers right, so the middle is free. */
+  divider = s.bar + (s.height - s.bar - s.hand) / 2;
+  at.x = s.left + (s.width - s.left) / 2 + (side ? 4 : -width - 4);
+  at.y = divider - height / 2;
+  ClientToScreen(g_main, &at);
+  SetRect(rect, at.x, at.y, at.x + width, at.y + height);
+  return 1;
+}
+
 int duel_touch_prompt_rect(RECT *rect)
 {
   touch_sizes_t s;
